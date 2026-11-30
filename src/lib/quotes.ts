@@ -102,13 +102,14 @@ export async function indexQuotes(): Promise<Array<Quote & { key: string }>> {
   );
 }
 
-/** 국내 6자리 코드는 네이버, 그 밖(티커)은 Yahoo */
-export const STOCK_CODE_RE = /^(\d{6}|[A-Z][A-Z0-9.\-]{0,9})$/;
+/** 국내 6자리 코드(새 코드는 영문이 섞인다, `0052D0`)는 네이버, 그 밖(티커)은 Yahoo */
+const KR_CODE = /^\d[0-9A-Z]{5}$/;
+export const STOCK_CODE_RE = /^(\d[0-9A-Z]{5}|[A-Z][A-Z0-9.\-]{0,9})$/;
 
 export async function stockQuote(code: string): Promise<Quote | null> {
   if (!STOCK_CODE_RE.test(code)) return null;
   try {
-    return /^\d{6}$/.test(code) ? await naver("stock", code) : await yahoo(code);
+    return KR_CODE.test(code) ? await naver("stock", code) : await yahoo(code);
   } catch {
     return null;
   }
@@ -269,7 +270,6 @@ function rollUp<T extends Candle>(days: T[], interval: CandleInterval): Candle[]
   return out;
 }
 
-const KR_CODE = /^\d{6}$/;
 const US_TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 
 /**

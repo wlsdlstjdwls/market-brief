@@ -22,8 +22,9 @@ async function main() {
   const rows = rowsOf<{ code: string; name: string; group_name: string; detail: Stock }>(
     await db.execute(sql`
       SELECT code, name, group_name, detail FROM fin_stock
-      WHERE run_date = ${run.run_date} ORDER BY ord`),
+      WHERE run_date = ${run.run_date} AND coalesce(detail->>'kind', '') <> 'etf' ORDER BY ord`),
   );
+  // ETF는 공시(DART, SEC) 갱신 대상이 아니다(2026-11-30). 시세는 토요일 적재에서만 바뀐다
   // 3번째 인자로 국내(KRW) / 해외(USD)를 가른다. 국내는 DART, 해외는 SEC로 확인하므로 서로 넘기지 않는다
   const region = process.argv[3];
   const picked = region

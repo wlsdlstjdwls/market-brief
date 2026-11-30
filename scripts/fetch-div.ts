@@ -31,7 +31,7 @@ const rowsOf = <T>(r: unknown): T[] => ((r as { rows?: T[] }).rows ?? (r as T[])
 
 function symbolOf(r: Row): string | null {
   if (r.cur === "USD") return r.code;
-  if (!/^\d{6}$/.test(r.code)) return null;
+  if (!/^\d[0-9A-Z]{5}$/.test(r.code)) return null;
   return r.code + (r.market === "코스닥" ? ".KQ" : ".KS");
 }
 

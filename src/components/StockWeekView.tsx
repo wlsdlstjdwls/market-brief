@@ -129,6 +129,9 @@ export default function StockWeekView({
             {label}
           </a>
         ))}
+        <Link href="/portfolio" className="stx-toc-tool">
+          포트폴리오 계산기
+        </Link>
         {isLatest ? null : (
           <Link href="/stocks" className="stx-toc-latest">
             최신 회차
@@ -146,10 +149,14 @@ export default function StockWeekView({
 
       {parts.length ? (
         <section className="stx-sum" id="stx-summary">
-          <div className="stx-head">
+          {/* 처음에는 접어 둔다(2026-11-30 사용자 지시). 글이 길어 아래 지난 회차까지 한참 내려가야 했다.
+              <details>라 자바스크립트 없이 열리고 닫힌다. 펼치기/접기 글자는 CSS가 open 상태로 바꿔 단다 */}
+          <details className="stx-sum-fold">
+          <summary className="stx-head stx-sum-summary">
             <h2>이번 주 요약</h2>
             <span className="stx-head-note">공시 수치 해설</span>
-          </div>
+            <span className="stx-sum-toggle" aria-hidden="true" />
+          </summary>
           {parts.map((p, i) => (
             <article className="stx-sum-part" key={i}>
               {p.title ? (
@@ -163,6 +170,7 @@ export default function StockWeekView({
               <div className="prose stk-prose" dangerouslySetInnerHTML={{ __html: p.html }} />
             </article>
           ))}
+          </details>
         </section>
       ) : null}
 

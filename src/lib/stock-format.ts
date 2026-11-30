@@ -103,3 +103,13 @@ export function indexLabel(market: string | null | undefined): string {
   if (market === "NYSE") return "S&P 500";
   return "코스피 지수";
 }
+
+/**
+ * ETF 총보수 (%/년). 국내 상장 미국지수 ETF는 0.0068%처럼 소수 넷째 자리까지 내려가서 한 자리로 자르면 0.0%가 된다.
+ * 0.1 미만은 유효 숫자 두 자리까지, 그 위는 두 자리 소수.
+ */
+export function fmtFee(v: number | null | undefined): string {
+  if (v === null || v === undefined) return DASH;
+  if (v >= 0.1) return `${v.toFixed(2)}%`;
+  return `${Number(v.toPrecision(2))}%`;
+}

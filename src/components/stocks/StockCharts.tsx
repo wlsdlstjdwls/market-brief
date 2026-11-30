@@ -62,13 +62,13 @@ export default function StockCharts({ stock: s }: { stock: Stock }) {
       {perf.length > 1 ? (
         <figure className="sc-fig sc-fig--gap">
           <figcaption>
-            1년 성과 <small>52주 전 = 100, 종목과 소속 지수</small>
+            1년 성과 <small>52주 전 = 100, {s.kind === "etf" ? "ETF와 비교 지수" : "종목과 소속 지수"}</small>
           </figcaption>
           <LineChart
             labels={perf.map((p) => dot(p.d))}
             series={[
               { name: s.name, color: "--s1", values: perf.map((p) => p.s) },
-              { name: indexLabel(s.market), color: "--s2", values: perf.map((p) => p.i) },
+              { name: s.etf?.benchName ?? indexLabel(s.market), color: "--s2", values: perf.map((p) => p.i) },
             ]}
             fmt={(v) => NF0.format(v)}
             height={220}
@@ -186,15 +186,17 @@ export default function StockCharts({ stock: s }: { stock: Stock }) {
         ) : null}
       </div>
       </>
-      ) : (
+      ) : s.kind === "etf" ? null : (
         <p className="stk-note">
           재무 자료가 아직 없습니다. 상장 직후라 정기보고서가 나오기 전이거나, SEC에 재무를 내지 않는 외국 기업입니다.
         </p>
       )}
+      {s.kind === "etf" ? null : (
       <p className="stk-note">
         {usd ? "" : "수급 금액은 일별 순매수 수량에 종가를 곱한 근사치입니다. "}PER, PBR 주봉 값은 그 시점에
         공시가 끝난 분기 기준입니다.
       </p>
+      )}
     </div>
   );
 }

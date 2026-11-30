@@ -4,7 +4,7 @@
  *
  *   npx tsx --env-file=.env.local scripts/ingest-global.ts --dir out/global [--date 2026-11-21] [--dry-run]
  *
- * 그 회차의 해외 줄(`detail->>'cur' = 'USD'`)을 지우고 다시 넣는다. 국내 줄은 건드리지 않는다.
+ * 그 회차의 해외 줄(`detail->>'cur' = 'USD'`, ETF 제외)을 지우고 다시 넣는다. 국내 줄, ETF 줄은 건드리지 않는다.
  * 코드 모양으로 가리지 않는 이유: 새 KRX 코드에는 영문이 섞인다(`0088M0`).
  * 순서(`ord`)는 국내 종목 뒤로 잇는다. 그룹은 해외 관심종목 파일(`data/global-watchlist.json`) 것이다.
  *
@@ -44,7 +44,7 @@ async function main() {
   if (!date) throw new Error("fin_run에 회차가 없습니다. 국내 회차가 먼저 있어야 한다.");
   const base = rowsOf<{ m: number | null }>(
     await db.execute(
-      sql`SELECT max(ord) AS m FROM fin_stock WHERE run_date = ${date} AND coalesce(detail->>'cur', 'KRW') <> 'USD'`,
+      sql`SELECT max(ord) AS m FROM fin_stock WHERE run_date = ${date} AND coalesce(detail->>'cur', 'KRW') <> 'USD' AND coalesce(detail->>'kind', '') <> 'etf'`,
     ),
   )[0]?.m;
   if (base === null || base === undefined) throw new Error(`${date} 회차에 국내 종목이 없습니다.`);
@@ -64,7 +64,7 @@ async function main() {
               ${JSON.stringify(toCard(s))}::jsonb, ${JSON.stringify(s)}::jsonb)`,
   );
   await db.batch([
-    db.execute(sql`DELETE FROM fin_stock WHERE run_date = ${date} AND detail->>'cur' = 'USD'`),
+    db.execute(sql`DELETE FROM fin_stock WHERE run_date = ${date} AND detail->>'cur' = 'USD' AND coalesce(detail->>'kind', '') <> 'etf'`),
     ...inserts.map((q) => db.execute(q)),
   ] as unknown as Parameters<typeof db.batch>[0]);
   console.log(`✓ ${date} 회차 해외 ${data.stocks.length}종목 적재`);

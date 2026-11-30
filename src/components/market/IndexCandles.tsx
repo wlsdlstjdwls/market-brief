@@ -269,7 +269,7 @@ export default function IndexCandles({ indexKey, name, kind = "index" }: { index
   // 순매수 단위: 지수는 억 원, 종목은 주(수량). 응답의 netUnit을 따른다
   const fmtNet = extra?.netUnit === "shares" ? fmtShares : fmtSigned;
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
-  const kr = kind === "stock" ? /^\d{6}$/.test(indexKey) : KR.has(indexKey);
+  const kr = kind === "stock" ? /^\d[0-9A-Z]{5}$/.test(indexKey) : KR.has(indexKey);
   // 가격 표기: 국내 종목은 원 단위 정수, 지수와 해외 종목은 소수 둘째 자리
   const fmtPx = (p: number) => (kind === "stock" && kr ? INT.format(p) : NUM.format(p));
 

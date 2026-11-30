@@ -18,6 +18,7 @@ import {
   fmtChange,
   fmtDelta,
   fmtAmt,
+  fmtFee,
   fmtInt,
   fmtMultiple,
   fmtPrice,
@@ -31,7 +32,7 @@ import { PER_DISTORTED, type StockCard } from "../../lib/stocks";
 export type ExplorerItem = StockCard;
 
 type NumKey = {
-  [K in keyof StockCard]-?: StockCard[K] extends number | null ? K : never;
+  [K in keyof StockCard]-?: Exclude<StockCard[K], undefined> extends number | null ? K : never;
 }[keyof StockCard];
 
 type SortKey = "order" | NumKey;
@@ -47,6 +48,32 @@ const SORTS: Array<[SortKey, string]> = [
   ["frgn20", "외국인 20일"],
 ];
 
+/** ETF 목록 정렬. 실적, 수급 열이 없다 */
+const ETF_SORTS: Array<[SortKey, string]> = [
+  ["order", "그룹순"],
+  ["chg1w", "1주 수익률"],
+  ["chg1m", "1개월 수익률"],
+  ["chg3m", "3개월 수익률"],
+  ["chg1y", "1년 수익률"],
+  ["mcap", "규모"],
+  ["etfYield", "분배수익률"],
+  ["pos52", "52주 위치"],
+];
+
+/**
+ * 목록 구분 (2026-11-30 ETF 추가). 통화가 다르면 섞지 않고(시총, 금액 정렬이 깨진다), 종목과 ETF도 섞지 않는다
+ * (ETF에는 실적, PER이 없어 산점도와 표가 비어 버린다).
+ */
+type Region = "KRW" | "USD" | "ETF_KRW" | "ETF_USD";
+const REGIONS: Array<[Region, string]> = [
+  ["KRW", "국내"],
+  ["USD", "해외"],
+  ["ETF_KRW", "국내 ETF"],
+  ["ETF_USD", "미국 ETF"],
+];
+const regionOf = (i: StockCard): Region =>
+  `${i.kind === "etf" ? "ETF_" : ""}${isUsd(i.cur) ? "USD" : "KRW"}` as Region;
+
 /** 검색 비교용. 대소문자, 띄어쓰기를 무시한다(`ls electric`으로 LS ELECTRIC을 찾게) */
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
@@ -56,7 +83,7 @@ const perBad = (s: StockCard) => s.deficit || s.per === null || s.per >= PER_DIS
 /** 정렬 값. 값이 없거나 왜곡이면 null — 방향과 무관하게 늘 뒤로 간다 */
 function sortVal(s: StockCard, k: NumKey): number | null {
   if (k === "per" && perBad(s)) return null;
-  return s[k] as number | null;
+  return (s[k] as number | null | undefined) ?? null;
 }
 
 function sortCards(list: StockCard[], key: SortKey, dir: 1 | -1): StockCard[] {
@@ -85,13 +112,18 @@ function tagOf(signal: string): string | null {
   return null;
 }
 
-type View = "card" | "fin" | "flow" | "cash";
+type View = "card" | "fin" | "flow" | "cash" | "etf";
 
 const VIEWS: Array<[View, string]> = [
   ["card", "카드"],
   ["fin", "실적, 밸류"],
   ["flow", "주가, 수급"],
   ["cash", "현금흐름, 배당"],
+];
+
+const ETF_VIEWS: Array<[View, string]> = [
+  ["card", "카드"],
+  ["etf", "표"],
 ];
 
 export default function StockExplorer({
@@ -112,18 +144,18 @@ export default function StockExplorer({
    * 국내 / 해외 (2026-11-23 해외 종목 추가). 통화가 달라 한 목록에서 시총, 금액을 같이 정렬하거나
    * 요약 숫자를 섞으면 안 된다. 그래서 필터가 아니라 목록 자체를 가른다. 기본은 국내다.
    */
-  const hasUsd = useMemo(() => all.some((i) => isUsd(i.cur)), [all]);
-  const hasKrw = useMemo(() => all.some((i) => !isUsd(i.cur)), [all]);
-  const [region, setRegion] = useState<"KRW" | "USD">(hasKrw ? "KRW" : "USD");
-  const items = useMemo(
-    () => all.filter((i) => (region === "USD") === isUsd(i.cur)),
-    [all, region],
+  const regions = useMemo(
+    () => REGIONS.filter(([r]) => all.some((i) => regionOf(i) === r)),
+    [all],
   );
+  const [region, setRegion] = useState<Region>(regions[0]?.[0] ?? "KRW");
+  const items = useMemo(() => all.filter((i) => regionOf(i) === region), [all, region]);
+  const etf = region.startsWith("ETF");
   const sectors = useMemo(
     () => allSectors.filter((sec) => items.some((i) => i.sector === sec)),
     [allSectors, items],
   );
-  const usd = region === "USD";
+  const usd = region.endsWith("USD");
 
   const markets = useMemo(
     () => [...new Set(items.map((i) => i.market).filter((m): m is string => !!m))],
@@ -161,14 +193,9 @@ export default function StockExplorer({
   return (
     <div className="stx">
       {/* 필터는 한 줄, 그 아래 전부에 걸린다 */}
-      {hasUsd && hasKrw ? (
-        <div className="stx-view stx-region" role="group" aria-label="국내, 해외">
-          {(
-            [
-              ["KRW", "국내"],
-              ["USD", "해외"],
-            ] as const
-          ).map(([r, label]) => (
+      {regions.length > 1 ? (
+        <div className="stx-view stx-region" role="group" aria-label="국내, 해외, ETF">
+          {regions.map(([r, label]) => (
             <button
               key={r}
               type="button"
@@ -178,10 +205,12 @@ export default function StockExplorer({
                 setRegion(r);
                 setSector(null);
                 setMarket(null);
-                if (sort === "frgn20") setSort("order");
+                // 정렬, 보기도 종목과 ETF가 서로 다르다. 넘어가면 기본으로
+                setSort("order");
+                setView("card");
               }}
             >
-              {label} <em>{all.filter((i) => (r === "USD") === isUsd(i.cur)).length}</em>
+              {label} <em>{all.filter((i) => regionOf(i) === r).length}</em>
             </button>
           ))}
         </div>
@@ -190,7 +219,7 @@ export default function StockExplorer({
         <input
           className="stx-search"
           type="search"
-          placeholder="종목명, 코드, 그룹 검색"
+          placeholder={etf ? "ETF 이름, 코드, 그룹 검색" : "종목명, 코드, 그룹 검색"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="종목 검색"
@@ -235,7 +264,9 @@ export default function StockExplorer({
             // 기본값이라 채우지 않는다. 정렬은 걸러 내는 게 아니다
             neutral
             // 해외 종목에는 외국인 수급이 없다
-            options={SORTS.filter(([k]) => !(usd && k === "frgn20")).map(([k, label]) => ({ value: k, label }))}
+            options={(etf ? ETF_SORTS : SORTS)
+              .filter(([k]) => !(usd && k === "frgn20"))
+              .map(([k, label]) => ({ value: k, label }))}
             // 표 머리글로 고른 정렬은 목록에 없다
             fallback="표 머리글 기준"
             onChange={(k) => {
@@ -248,14 +279,15 @@ export default function StockExplorer({
 
       {shown.length ? (
         <>
-          <Scatter items={shown} />
+          {/* 검색 중에는 "이번 주 ETF"를 숨긴다(2026-11-30 사용자 지시). 찾는 ETF 목록이 바로 보여야 한다 */}
+          {etf ? (q.trim() ? null : <EtfWeek items={shown} />) : <Scatter items={shown} />}
 
           <div className="stx-head" id="stx-list">
             <h2>
-              종목 <em>{shown.length}</em>
+              {etf ? "ETF" : "종목"} <em>{shown.length}</em>
             </h2>
             <div className="stx-view" role="group" aria-label="보기">
-              {VIEWS.map(([v, label]) => (
+              {(etf ? ETF_VIEWS : VIEWS).map(([v, label]) => (
                 <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
                   {label}
                 </button>
@@ -263,7 +295,7 @@ export default function StockExplorer({
             </div>
           </div>
           {view === "card" ? (
-            <Cards items={shown} />
+            etf ? <EtfCards items={shown} /> : <Cards items={shown} />
           ) : (
             <Table items={shown} view={view} sort={sort} dir={dir} onSort={onSort} usd={usd} />
           )}
@@ -726,6 +758,174 @@ function Cards({ items }: { items: ExplorerItem[] }) {
   );
 }
 
+/* ---------- ETF 카드, 이번 주 리포트 (2026-11-30) ---------- */
+
+function EtfCards({ items }: { items: ExplorerItem[] }) {
+  return (
+    <ul className="stx-cards">
+      {items.map((s) => (
+        <li key={s.code}>
+          <Link href={`/stocks/${s.code}`} scroll={false} className="stx-card">
+            <span className="stx-card-sector">{s.sector}</span>
+            <span className="stx-card-name">{s.name}</span>
+            <span className="stx-card-price">
+              <b>
+                {isUsd(s.cur) ? fmtPrice(s.price, s.cur) : fmtInt(s.price)}
+                {s.asof ? <i className="stx-asof">{s.asof}</i> : null}
+              </b>
+              <span className={`stk-${toneOf(s.chg1w)}`}>1주 {fmtChange(s.chg1w)}</span>
+            </span>
+            <Sparkline values={s.spark} />
+            <span className="stx-card-facts">
+              <span>
+                1년
+                <b className={`stk-${toneOf(s.chg1y)}`}>{fmtChange(s.chg1y)}</b>
+              </span>
+              <span>
+                분배수익률
+                <b>{fmtRatio(s.etfYield)}</b>
+              </span>
+              {isUsd(s.cur) ? (
+                <span>
+                  규모
+                  <b>{fmtAmt(s.mcap, s.cur)}</b>
+                </span>
+              ) : (
+                <span>
+                  총보수
+                  <b>{fmtFee(s.etfFee)}</b>
+                </span>
+              )}
+            </span>
+            {s.etfBase ? (
+              <span className="stx-card-tags">
+                <span>{s.etfBase}</span>
+              </span>
+            ) : null}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * 이번 주 ETF (2026-11-30. 같은 날 "너무 길다", "설명 글이 눈에 안 들어오고 안 예쁘다"를 세 번 들었다).
+ * **글로 된 설명을 싣지 않는다. 막대만 둔다.** 높이는 막대 다섯 줄로 고정이다.
+ * - 머리: 제목 + 작은 숫자(오른 개수) + `ETF별 / 그룹별` 전환
+ * - ETF별: 많이 오른 순 5 / 적게 오르거나 내린 순 5 두 칸 (휴대폰은 위아래 3개씩)
+ * - 그룹별: 그룹 평균을 같은 막대로, 두 칸에 나눠서
+ * - 전체 순위: 펼치면 두 칸에 전부(상자 안 스크롤 없음). 다시 누르면 접힌다
+ * 이름은 칸이 허락하는 만큼 다 쓰고, 그래도 넘칠 때만 말줄임 + 마우스를 올리면 전체 이름(title).
+ */
+const WEEK_EDGE = 5;
+
+type Bar = { key: string; name: string; v: number; href?: string };
+
+function WeekBars({ list, max, label }: { list: Bar[]; max: number; label: string }) {
+  return (
+    <ol className="etf-week-bars" aria-label={label}>
+      {list.map((p) => {
+        const body = (
+          <>
+            <span className="etf-week-name">{p.name}</span>
+            <span className="etf-week-track">
+              <span
+                className={`etf-week-bar etf-week-bar--${p.v >= 0 ? "up" : "down"}`}
+                style={{ width: `${(Math.abs(p.v) / max) * 50}%` }}
+              />
+            </span>
+            <span className={`etf-week-val stk-${toneOf(p.v)}`}>{fmtChange(p.v)}</span>
+          </>
+        );
+        return (
+          <li key={p.key} title={`${p.name} ${fmtChange(p.v)}`}>
+            {p.href ? (
+              <Link href={p.href} scroll={false}>
+                {body}
+              </Link>
+            ) : (
+              <span className="etf-week-row">{body}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function EtfWeek({ items }: { items: ExplorerItem[] }) {
+  const [mode, setMode] = useState<"etf" | "group">("etf");
+  const [all, setAll] = useState(false);
+  const pts = items
+    .filter((s) => s.chg1w !== null && s.chg1w !== undefined)
+    .sort((a, b) => b.chg1w! - a.chg1w!);
+  if (!pts.length) return null;
+  const bars: Bar[] = pts.map((p) => ({ key: p.code, name: p.name, v: p.chg1w!, href: `/stocks/${p.code}` }));
+  const groups: Bar[] = [...new Set(pts.map((p) => p.sector))]
+    .map((g) => {
+      const l = pts.filter((p) => p.sector === g);
+      return { key: g, name: g, v: l.reduce((a, p) => a + p.chg1w!, 0) / l.length };
+    })
+    .sort((a, b) => b.v - a.v);
+  const list = mode === "etf" ? bars : groups;
+  const max = Math.max(1, ...list.map((p) => Math.abs(p.v)));
+  const up = pts.filter((p) => p.chg1w! > 0).length;
+
+  // ETF별은 위 5 / 아래 5, 그룹별은 순서대로 반씩 두 칸
+  const split = list.length > WEEK_EDGE * 2;
+  let left: Bar[];
+  let right: Bar[];
+  if (mode === "etf") {
+    left = split ? list.slice(0, WEEK_EDGE) : list.slice(0, Math.ceil(list.length / 2));
+    right = split ? list.slice(-WEEK_EDGE).reverse() : list.slice(Math.ceil(list.length / 2));
+  } else {
+    const half = Math.ceil(list.length / 2);
+    left = list.slice(0, half);
+    right = list.slice(half);
+  }
+
+  return (
+    <figure className="stx-fig etf-week" id="stx-scatter">
+      <figcaption className="etf-week-head">
+        <h2>이번 주 ETF</h2>
+        <span className="etf-week-count">
+          1주 상승 <b>{up}</b>/{pts.length}
+        </span>
+        <div className="stx-view etf-week-mode" role="group" aria-label="보기">
+          <button type="button" aria-pressed={mode === "etf"} onClick={() => setMode("etf")}>
+            ETF별
+          </button>
+          <button type="button" aria-pressed={mode === "group"} onClick={() => setMode("group")}>
+            그룹별
+          </button>
+        </div>
+      </figcaption>
+
+      {all && mode === "etf" ? (
+        // 펼치면 상자 안 스크롤 없이 전부 보인다("누르면 영역도 높여야지", 같은 날). 순위 순서대로 왼쪽 칸 위에서 아래, 이어서 오른쪽 칸
+        <div className="etf-week-cols etf-week-all">
+          <WeekBars list={bars.slice(0, Math.ceil(bars.length / 2))} max={max} label="1주 수익률 전체 순위" />
+          <WeekBars list={bars.slice(Math.ceil(bars.length / 2))} max={max} label="1주 수익률 전체 순위 (이어서)" />
+        </div>
+      ) : (
+        <div className={`etf-week-cols${mode === "etf" ? " is-etf" : ""}`}>
+          <WeekBars list={left} max={max} label={mode === "etf" ? "1주 수익률 상위" : "그룹 평균 1주 수익률"} />
+          {right.length ? (
+            <WeekBars list={right} max={max} label={mode === "etf" ? "1주 수익률 하위" : "그룹 평균 1주 수익률 (이어서)"} />
+          ) : null}
+        </div>
+      )}
+
+      {mode === "etf" && split ? (
+        <button type="button" className="etf-week-more" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? "접기" : `전체 ${pts.length}개 순위`}
+        </button>
+      ) : null}
+    </figure>
+  );
+}
+
 /* ---------- 표 3종 ---------- */
 
 type Col = {
@@ -794,7 +994,23 @@ const COLS: Record<Exclude<View, "card">, Col[]> = {
     // 추정값이라 "예상"을 붙인다(연동 문서 5장)
     { label: "다음 실적 예상", cell: (s) => (s.nextEarn ? `${s.nextEarn.replace(/-/g, ".")} 예상` : "-"), text: true },
   ],
+  etf: [
+    { label: "기초지수", cell: (s) => s.etfBase ?? "-", text: true },
+    { label: "현재가", key: "price", cell: (s) => fmtPriceNum(s.price, s.cur) },
+    { label: "1주", key: "chg1w", cell: (s) => fmtChange(s.chg1w), tone: (s) => s.chg1w ?? null },
+    { label: "1개월", key: "chg1m", cell: (s) => fmtChange(s.chg1m), tone: (s) => s.chg1m },
+    { label: "3개월", key: "chg3m", cell: (s) => fmtChange(s.chg3m), tone: (s) => s.chg3m },
+    { label: "1년", key: "chg1y", cell: (s) => fmtChange(s.chg1y), tone: (s) => s.chg1y },
+    { label: "52주 위치", key: "pos52", cell: (s) => <Pos52 v={s.pos52} /> },
+    { label: "규모", key: "mcap", cell: (s) => fmtAmt(s.mcap, s.cur) },
+    { label: "총보수", key: "etfFee", cell: (s) => fmtFee(s.etfFee) },
+    { label: "분배수익률", key: "etfYield", cell: (s) => fmtRatio(s.etfYield) },
+    { label: "괴리율", key: "etfPremium", cell: (s) => fmtDelta(s.etfPremium, "%"), tone: (s) => s.etfPremium ?? null },
+  ],
 };
+
+/** 미국 상장 ETF는 원천이 기초지수, 총보수, 괴리율을 주지 않는다 */
+const ETF_KRW_ONLY = new Set(["기초지수", "총보수", "괴리율"]);
 
 /** 국내 수급(네이버 투자자별 매매동향)에서만 오는 열. 해외 목록에서는 뺀다 */
 const FLOW_ONLY_KRW = new Set(["외국인 20일", "기관 20일", "외국인 지분율", "지분율 60일 변화"]);
@@ -828,7 +1044,9 @@ function Table({
   /** 해외 목록. 금액은 억달러이고 외국인, 기관 수급 열이 없다 */
   usd: boolean;
 }) {
-  const cols = COLS[view].filter((c) => !(usd && FLOW_ONLY_KRW.has(c.label)));
+  const cols = COLS[view].filter(
+    (c) => !(usd && (FLOW_ONLY_KRW.has(c.label) || (view === "etf" && ETF_KRW_ONLY.has(c.label)))),
+  );
   return (
     <>
       {/* stk-table--list: 휴대폰에서는 줄마다 카드로 펴서 각 값 앞에 열 이름(data-label)을 단다 (globals.css) */}
@@ -881,7 +1099,9 @@ function Table({
         </table>
       </div>
       <p className="stk-note">
-        {view === "fin"
+        {view === "etf"
+          ? `수익률은 분배금을 뺀 가격 기준입니다. 규모는 ETF 시가총액${usd ? "이고 단위는 달러입니다" : "입니다. 괴리율은 시장가가 NAV보다 높으면 +입니다"}. 과거 수익률은 앞으로의 수익을 보장하지 않습니다.`
+          : view === "fin"
           ? `PER ${PER_DISTORTED}배 이상은 이익이 0에 가까워 생긴 왜곡이라 흐리게 표시하고 정렬에서 뒤로 보냅니다. 분기 옆 *는 다음 분기 ${usd ? "실적 발표" : "잠정실적"}가 나왔지만 분기보고서 제출 전이라 숫자에 아직 안 들어간 종목입니다.${usd ? " 해외 종목의 분기는 달력 분기로 맞췄습니다." : ""}`
           : view === "flow"
             ? usd

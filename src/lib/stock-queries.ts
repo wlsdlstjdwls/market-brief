@@ -6,10 +6,11 @@
  * 33종목을 통째로 읽으면 회차당 1MB 가까이 된다.
  */
 import { cache } from "react";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, hasDb } from "../db/index";
 import { finRun, finStock } from "../db/schema";
 import type { Stock, StockCard } from "./stocks";
+import { payMonths, type Asset } from "./portfolio";
 
 export type FinWeek = {
   runDate: string;
@@ -84,3 +85,38 @@ export const getStockDetail = cache(
     return d ? { stock: d, runDate: week.runDate, runAt: week.runAt } : null;
   },
 );
+
+/**
+ * 포트폴리오 계산기(`/portfolio`)가 고를 수 있는 종목, ETF (2026-11-30). 최신 회차 전체.
+ * 카드 요약(snap)에 배당 지급 달만 detail에서 덧붙인다 — detail 통째로 읽으면 회차당 수 MB다.
+ */
+export const getPortfolioAssets = cache(async (): Promise<{ runDate: string; assets: Asset[] } | null> => {
+  if (!hasDb()) return null;
+  const week = await getLatestWeek();
+  if (!week) return null;
+  const rows = await db
+    .select({
+      snap: finStock.snap,
+      events: sql<Array<{ d: string }> | null>`${finStock.detail}->'divEvents'`,
+    })
+    .from(finStock)
+    .where(eq(finStock.runDate, week.runDate))
+    .orderBy(asc(finStock.ord));
+  const assets: Asset[] = rows.map(({ snap, events }) => {
+    const c = snap as StockCard;
+    const etf = c.kind === "etf";
+    const usd = c.cur === "USD";
+    return {
+      code: c.code,
+      name: c.name,
+      group: c.sector,
+      kind: etf ? "etf" : "stock",
+      cur: usd ? "USD" : "KRW",
+      tax: usd ? "us" : etf ? (c.etfTax === "kr" ? "kr" : "other") : "kr",
+      yieldPct: (etf ? c.etfYield : c.divYield) ?? 0,
+      chg1y: c.chg1y,
+      months: payMonths(Array.isArray(events) ? events : [], week.runDate),
+    };
+  });
+  return { runDate: week.runDate, assets };
+});

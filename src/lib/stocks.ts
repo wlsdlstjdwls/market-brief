@@ -156,6 +156,48 @@ export type Stock = {
    * 다음 토요일 회차가 들어오면 종목 줄이 통째로 갈리므로 저절로 사라진다.
    */
   patch?: StockPatch | null;
+  /**
+   * ETF 줄 (2026-11-30 사용자 지시 "한국 ETF, 미국 ETF도"). 재무가 없어 quarters, annual, disc가 빈다.
+   * `scripts/ingest-etf.ts`가 `data/etf-watchlist.json`을 받아 이 회차 안에 넣는다. 국내 상장은 cur KRW, 미국 상장은 USD.
+   */
+  kind?: "etf";
+  etf?: EtfInfo | null;
+};
+
+/** ETF 기본 정보. 국내 상장은 네이버 ETF 분석, 미국 상장은 네이버 해외 시세에서 받는다. 없는 값은 null */
+export type EtfInfo = {
+  /** 기초지수 (`코스피 200`, `S&P 500`) */
+  base: string | null;
+  /** 운용사 */
+  issuer: string | null;
+  /** 상장일 YYYY-MM-DD */
+  listed: string | null;
+  /** 총보수 (%/년) */
+  fee: number | null;
+  /** 1좌당 순자산가치 */
+  nav: number | null;
+  /** 괴리율 (%). 시장가가 NAV보다 높으면 + */
+  premium: number | null;
+  /** 추적오차 (%) */
+  trackErr: number | null;
+  /** 운용 목표 한두 문장 */
+  summary: string | null;
+  /** 최근 12개월 분배금 합계 (1좌당), 분배수익률 (%), 올해 분배 달 */
+  distTtm: number | null;
+  distYield: number | null;
+  distMonths: string | null;
+  /** 구성 종목 상위 10. 비중(%)을 원천이 안 주면 null */
+  holdings: Array<{ name: string; w: number | null }>;
+  /** 업종 비중 (%) */
+  sectors: Array<{ k: string; w: number }>;
+  /** 비교 지수 키 (`KOSPI`, `GSPC`, `IXIC`, `DJI`, `KOSDAQ`)와 화면 이름 */
+  bench: string;
+  benchName: string;
+  /**
+   * 세금 구분 (포트폴리오 계산기). "kr" 국내 주식형(일반계좌 매매차익 비과세), "other" 국내 상장 과세형
+   * (해외, 채권, 원자재, 커버드콜 등. 매매차익도 배당소득세), "us" 미국 상장(해외주식 양도세). 옛 줄에는 없다.
+   */
+  taxKind?: "kr" | "other" | "us";
 };
 
 /**
@@ -613,6 +655,16 @@ export type StockCard = {
   spark: number[];
   /** 평일 새 공시로 이 종목만 다시 수집한 날과 그 공시 제목. 없으면 토요일 회차 그대로다 */
   patched?: { on: string; titles: string[] } | null;
+  /** ETF 줄이면 "etf". 목록이 국내 / 해외 / 국내 ETF / 미국 ETF로 가른다 */
+  kind?: "etf";
+  chg1w?: number | null;
+  /** ETF: 기초지수, 총보수(%), 분배수익률(%), 괴리율(%) */
+  etfBase?: string | null;
+  etfFee?: number | null;
+  etfYield?: number | null;
+  etfPremium?: number | null;
+  /** 세금 구분 (`EtfInfo.taxKind`) */
+  etfTax?: "kr" | "other" | "us" | null;
 };
 
 export function toCard(s: Stock): StockCard {
@@ -661,6 +713,17 @@ export function toCard(s: Stock): StockCard {
     signals: s.signals,
     spark: s.weekly.slice(-52).map((w) => w.c),
     patched: s.patch ? { on: s.patch.on, titles: s.patch.titles } : null,
+    ...(s.kind === "etf"
+      ? {
+          kind: "etf" as const,
+          chg1w: n.chg_1w,
+          etfBase: s.etf?.base ?? null,
+          etfFee: s.etf?.fee ?? null,
+          etfYield: s.etf?.distYield ?? null,
+          etfPremium: s.etf?.premium ?? null,
+          etfTax: s.etf?.taxKind ?? null,
+        }
+      : {}),
   };
 }
 

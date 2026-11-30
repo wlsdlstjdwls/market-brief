@@ -16,5 +16,7 @@ export const NAV = [
 export function navActive(href: string, path: string): boolean {
   if (href === "/") return path === "/";
   if (href === "/archive") return path.startsWith("/archive") || path.startsWith("/brief/");
+  // 포트폴리오 계산기는 종목 브리핑 지면의 도구다(주소만 따로 뒀다, app/portfolio/page.tsx)
+  if (href === "/stocks") return path.startsWith("/stocks") || path.startsWith("/portfolio");
   return path.startsWith(href);
 }

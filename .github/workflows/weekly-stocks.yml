@@ -113,6 +113,15 @@ jobs:
           npx tsx scripts/ingest-global.ts --dir /tmp/global | tee /tmp/global.txt
           { echo '```'; cat /tmp/global.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # ETF(2026-11-30 추가, data/etf-watchlist.json). 국내 적재가 회차를 통째로 갈아 끼우므로 국내, 해외 적재 뒤에 돈다.
+      # 배당 내역(분배금)이 ETF 줄에도 붙도록 그 앞에 둔다. 원천(다음, Yahoo, 네이버)이 막혀도 회차는 살아야 하므로 실패로 치지 않는다
+      - name: ETF 수집, 적재
+        if: steps.source.outputs.found == 'true'
+        continue-on-error: true
+        run: |
+          npx tsx scripts/ingest-etf.ts | tail -8 | tee /tmp/etf.txt
+          { echo '```'; cat /tmp/etf.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       # 배당 지급 건별 내역(분기 몫, 특별배당 추정). 국내, 해외 적재가 줄을 통째로 갈아 끼우므로
       # 반드시 그 뒤에 돈다. 원천(Yahoo)이 실패해도 회차 자체는 살아 있어야 하므로 실패로 치지 않는다
       - name: 배당 내역

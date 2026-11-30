@@ -20,7 +20,8 @@
     "db:page-view": "tsx --env-file=.env.local scripts/add-page-view.ts",
     "holidays": "python scripts/gen_holidays.py",
     "ingest:fin": "tsx scripts/ingest-fin.ts",
-    "db:fin-tables": "tsx --env-file=.env.local scripts/add-fin-tables.ts"
+    "db:fin-tables": "tsx --env-file=.env.local scripts/add-fin-tables.ts",
+    "ingest:etf": "tsx --env-file=.env.local scripts/ingest-etf.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "latest",

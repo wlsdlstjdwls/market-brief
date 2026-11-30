@@ -4,6 +4,7 @@ import Term from "../Term";
 import StockCharts from "./StockCharts";
 import DivJump from "./DivJump";
 import LiveQuote from "./LiveQuote";
+import AddToPortfolio from "./AddToPortfolio";
 import IndexCandles from "../market/IndexCandles";
 import ExternalIcon from "../ExternalIcon";
 import { classifyDividends, dividendYears, payCycle } from "../../lib/dividends";
@@ -19,6 +20,7 @@ import {
   fmtChange,
   fmtDelta,
   fmtAmt,
+  fmtFee,
   fmtInt,
   fmtMoney,
   fmtMultiple,
@@ -171,6 +173,8 @@ export default function StockDetail({
   inModal?: boolean;
 }) {
   const { stock: s, runAt } = hit;
+  // ETF는 재무가 없어 화면 구성이 다르다(2026-11-30)
+  if (s.kind === "etf") return <EtfDetail hit={hit} inModal={inModal} />;
   // 해외 종목(2026-11-23)은 달러이고 외국인, 기관 수급이 없다
   const usd = isUsd(s.cur);
   const updatedOn = s.patch?.on ?? runAt.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
@@ -264,6 +268,7 @@ export default function StockDetail({
         <div className="masthead-row">
           <h1 className="page-title">{s.name}</h1>
           <span className="masthead-meta">{s.code}</span>
+          <AddToPortfolio code={s.code} />
         </div>
         <LiveQuote code={s.code} cur={s.cur} from={n.price} />
         <div className="sd-price">
@@ -427,6 +432,181 @@ export default function StockDetail({
         </div>
       </section>
 
+      {s.warn?.length ? <p className="stk-note">수집 경고: {s.warn.join(", ")}</p> : null}
+      <StockDisclaimer />
+    </>
+  );
+}
+
+/**
+ * ETF 화면 (2026-11-30 사용자 지시). 종목 화면의 재무, 공시, 실적 일정 절을 빼고 ETF 정보를 넣는다.
+ * 주가 머리 → 차트(캔들) → 숫자 칸 → 주봉, 1년 성과 대 비교 지수 → 구성 종목, 업종 비중 → 분배금 내역 → 운용 목표.
+ * 숫자만 싣고 고르라는 말은 붙이지 않는다.
+ */
+function EtfDetail({ hit, inModal }: { hit: StockHit; inModal: boolean }) {
+  const { stock: s, runAt } = hit;
+  const e = s.etf;
+  const n = s.snap;
+  const usd = isUsd(s.cur);
+  const updatedOn = runAt.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
+  const moves: Array<[string, number | null]> = [
+    ["1주", n.chg_1w],
+    ["1개월", n.chg_1m],
+    ["3개월", n.chg_3m],
+    ["1년", n.chg_1y],
+  ];
+  const tiles: Array<{ label: string; value: string; tone?: string; sub?: React.ReactNode }> = [
+    ...(usd ? [] : [{ label: "기초지수", value: e?.base ?? "-", sub: e?.issuer ? <span>{e.issuer}</span> : undefined }]),
+    { label: "규모", value: fmtAmt(n.mcap, s.cur), sub: <span>ETF 시가총액</span> },
+    ...(usd ? [] : [{ label: "총보수", value: fmtFee(e?.fee), sub: <span>연 기준</span> }]),
+    {
+      label: "분배수익률",
+      value: fmtRatio(e?.distYield),
+      sub: <span>{e?.distTtm != null ? `12개월 ${fmtPrice(e.distTtm, s.cur)}` : "최근 12개월"}</span>,
+    },
+    {
+      label: "지수 대비 1년",
+      value: fmtDelta(n.rel_1y, "%p"),
+      tone: toneOf(n.rel_1y),
+      sub: <span>{e?.benchName ?? ""} 대비, 3개월 {fmtDelta(n.rel_3m, "%p")}</span>,
+    },
+    ...(usd
+      ? [
+          {
+            label: "고가 대비",
+            value: fmtChange(n.from_hi),
+            tone: toneOf(n.from_hi),
+            sub: <span>52주 고가 {fmtPrice(n.hi52, s.cur)}</span>,
+          },
+        ]
+      : [
+          {
+            label: "괴리율",
+            value: fmtDelta(e?.premium ?? null, "%"),
+            tone: toneOf(e?.premium ?? null),
+            sub: <span>NAV {fmtPriceNum(e?.nav ?? null, s.cur)}</span>,
+          },
+          { label: "추적오차", value: fmtRatio(e?.trackErr ?? null), sub: <span>작을수록 지수에 가깝습니다.</span> },
+          { label: "분배 달", value: e?.distMonths ? `${e.distMonths}월` : "-", sub: <span>올해 지급 기준</span> },
+        ]),
+  ];
+  const maxW = Math.max(1, ...(e?.holdings ?? []).map((h) => h.w ?? 0));
+  const maxS = Math.max(1, ...(e?.sectors ?? []).map((x) => x.w));
+  return (
+    <>
+      <header className="masthead stx-masthead">
+        <p className="stk-crumb">
+          {inModal ? null : <Link href="/stocks">종목 브리핑</Link>}
+          <span>ETF</span>
+          <span>{s.sector}</span>
+        </p>
+        <div className="masthead-row">
+          <h1 className="page-title">{s.name}</h1>
+          <span className="masthead-meta">{s.code}</span>
+          <AddToPortfolio code={s.code} />
+        </div>
+        <LiveQuote code={s.code} cur={s.cur} from={n.price} />
+        <div className="sd-price">
+          <b>{fmtPrice(n.price, s.cur)}</b>
+          {n.asof ? <span className="sd-asof">({n.asof})</span> : null}
+          {n.date ? <span className="sd-asof">{n.date.slice(5).replace("-", ".")} 수집</span> : null}
+          <ul>
+            {moves.map(([label, v]) => (
+              <li key={label}>
+                <span>{label}</span>
+                <em className={toneOf(v) ? `stk-${toneOf(v)}` : undefined}>{fmtChange(v)}</em>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <Range52 lo={n.lo52} hi={n.hi52} pos={n.pos52} fromHi={n.from_hi} cur={s.cur} />
+        <p className="edition">
+          <span>{usd ? "미국 상장" : "국내 상장"} ETF</span>
+          {e?.listed ? <span>상장 {e.listed.replace(/-/g, ".")}</span> : null}
+          {updatedOn ? <span className="sd-updated">{updatedOn.replace(/-/g, ".")} 갱신</span> : null}
+        </p>
+      </header>
+
+      <IndexCandles indexKey={s.code} name={s.name} kind="stock" />
+
+      <div className="sd-tiles">
+        {tiles.map((t) => (
+          <div key={t.label} className="sd-tile">
+            <span>
+              <Term label={t.label} uid={`etile-${t.label}`} />
+            </span>
+            <b className={t.tone ? `stk-${t.tone}` : undefined}>{t.value}</b>
+            {t.sub ? <small>{t.sub}</small> : null}
+          </div>
+        ))}
+      </div>
+
+      <StockCharts stock={s} />
+
+      {e?.holdings.length ? (
+        <section className="sec sec--first">
+          <div className="sec-gutter">
+            <p className="sec-label">구성 종목</p>
+            <p className="sec-note">상위 {e.holdings.length}개</p>
+          </div>
+          <div className="sec-body">
+            <ol className="etf-bars">
+              {e.holdings.map((h) => (
+                <li key={h.name}>
+                  <span className="etf-bars-name">{h.name}</span>
+                  <span className="etf-bars-track">
+                    {h.w !== null ? <span style={{ width: `${(h.w / maxW) * 100}%` }} /> : null}
+                  </span>
+                  <span className="etf-bars-val">{h.w !== null ? fmtRatio(h.w) : "-"}</span>
+                </li>
+              ))}
+            </ol>
+            {e.holdings.some((h) => h.w === null) ? (
+              <p className="stk-note">원천이 비중을 주지 않는 종목은 이름만 적었습니다.</p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {e?.sectors.length ? (
+        <section className="sec">
+          <div className="sec-gutter">
+            <p className="sec-label">업종 비중</p>
+            <p className="sec-note">%</p>
+          </div>
+          <div className="sec-body">
+            <ol className="etf-bars">
+              {e.sectors.map((x) => (
+                <li key={x.k}>
+                  <span className="etf-bars-name">{x.k}</span>
+                  <span className="etf-bars-track">
+                    <span style={{ width: `${(x.w / maxS) * 100}%` }} />
+                  </span>
+                  <span className="etf-bars-val">{fmtRatio(x.w)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      ) : null}
+
+      <DivHistory s={s} />
+
+      {e?.summary ? (
+        <section className="sec">
+          <div className="sec-gutter">
+            <p className="sec-label">운용 목표</p>
+          </div>
+          <div className="sec-body">
+            <p className="etf-summary">{e.summary}</p>
+          </div>
+        </section>
+      ) : null}
+
+      <p className="stk-note">
+        수익률은 분배금을 뺀 가격 기준입니다.{usd ? " 미국 상장 ETF는 원천이 기초지수, 총보수, 괴리율을 주지 않아 뺐습니다." : ""} 과거
+        수익률은 앞으로의 수익을 보장하지 않습니다.
+      </p>
       {s.warn?.length ? <p className="stk-note">수집 경고: {s.warn.join(", ")}</p> : null}
       <StockDisclaimer />
     </>
