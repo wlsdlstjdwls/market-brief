@@ -222,7 +222,8 @@ function collect(
   const seen = new Set<string>();
 
   for (const b of blocksOf(spec, sections)) {
-    const raw = dedot(cleanHeading(b.heading));
+    // 중간 브리핑 원고는 `### 1. 제목`처럼 번호를 단다. 화면이 번호를 따로 그리므로 뗀다("2.5% 급등"은 점 뒤가 공백이 아니라 안 걸린다)
+    const raw = dedot(cleanHeading(b.heading)).replace(/^\d{1,2}\.\s+/, "");
     // 작성 메모(`(검색 요약)`, `… 수치 미확인`)를 걷어낸다. 제목이 통째로 메모면 카드도 버린다.
     const title = stripMetaTitle(spec.title ? spec.title(raw, b.source) : raw);
 

@@ -223,6 +223,7 @@ test("루틴 원고 형식이 기존 적재 필터를 그대로 탄다", async (
   assert.equal(p.headline, "오픈AI 매출 부진 보도에 AI 투자 우려 확산");
   assert.equal(p.topics.length, 1, "국내 종목명 카드는 버려진다");
   assert.equal(p.topics[0].impact, "매우 큼");
+  assert.equal(p.topics[0].title, "오픈AI 매출 부진 보도에 AI 투자 우려 확산", "카드 번호는 뗀다");
   assert.match(p.marketSummary, /외국인이 1조원/);
   assert.match(p.macroCommentary, /비농업 고용/);
   assert.equal(p.sources.length, 1);
