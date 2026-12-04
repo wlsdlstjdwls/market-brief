@@ -4,6 +4,7 @@
  *   npm run ingest -- --date 2026-09-08    특정 일자
  *   npm run ingest -- --publish            검사 통과 시 published 상태로 적재
  *   npm run ingest -- --session am         그 날짜의 오전(프리마켓)판만
+ *   npm run ingest -- --session mid1       그 날짜의 첫 중간 브리핑만 (mid1~mid3)
  *   npm run ingest -- --skip-missing       지정한 회차가 아직 없으면 실패 대신 스킵 (자동 실행용)
  *   npm run ingest -- --allow-non-trading  주말·휴장일 차단을 푼다 (과거 회차 보정용)
  *
@@ -32,6 +33,9 @@ const opt = (n: string) => {
 };
 
 const ROOT = process.env.REPORT_ROOT ?? "../요약/뉴스";
+
+/** 중간 브리핑 원고 폴더. mid1-1450 */
+const MID_DIR = /^mid([1-3])-\d{4}$/;
 
 /** 그 날짜 폴더에서 나온 회차 하나. */
 interface Run {
@@ -158,6 +162,24 @@ function findRuns(date?: string): Run[] {
       writtenAt: writtenAt(dayDir),
     });
   }
+  /*
+   * 중간 브리핑(2026-12-04). 폴더 이름이 회차를 말한다 — `mid2-1450/`이면 mid2.
+   * 감지 라우트(/api/cron/flash)가 이름을 정해 루틴에 넘기므로 시각으로 가를 필요가 없다.
+   * 자정 넘은 미국장 발동은 `mid3-2630`처럼 24를 더해 쓴다(전날 회차에 붙는다).
+   */
+  const midDirs = readdirSync(dayDir)
+    .map((e) => ({ name: e, m: MID_DIR.exec(e) }))
+    .filter((x) => x.m && statSync(join(dayDir, x.name)).isDirectory() && hasSources(join(dayDir, x.name)))
+    .sort((a, b) => (a.name < b.name ? -1 : 1));
+  for (const x of midDirs) {
+    const dir = join(dayDir, x.name);
+    found.push({
+      dir, tradeDate, runId: x.name,
+      session: `mid${x.m![1]}` as BriefSession,
+      writtenAt: writtenAt(dir),
+    });
+  }
+
   for (const r of runDirs) {
     found.push({
       dir: r.dir, tradeDate, runId: r.name,
@@ -170,7 +192,8 @@ function findRuns(date?: string): Run[] {
   // 같은 세션이 둘 이상이면 뒤에 온 것(더 늦은 회차)만 남긴다.
   const bySession = new Map<BriefSession, Run>();
   for (const r of found) bySession.set(r.session, r);
-  return [...bySession.values()].sort((a, b) => (a.session === "am" ? -1 : 1));
+  const order: BriefSession[] = ["am", "mid1", "mid2", "mid3", "pm"];
+  return [...bySession.values()].sort((a, b) => order.indexOf(a.session) - order.indexOf(b.session));
 }
 
 function readSources(dir: string): Record<string, string> {
@@ -190,6 +213,9 @@ function readSources(dir: string): Record<string, string> {
 function readMarket(tradeDate: string, session: BriefSession): MarketData {
   // 오전판은 장이 열리기도 전에 쓴 글이다. 그날 종가를 붙이면 글과 수치가 어긋난다.
   if (session === "am") return { tradeDate };
+  // 중간 브리핑도 붙이지 않는다. 장중 글이라 그날 종가가 없다. 발동 때 받아 둔 지수 스냅샷은
+  // flash_event에 따로 있고 화면과 텔레그램이 거기서 사유 한 줄을 만든다.
+  if (session.startsWith("mid")) return { tradeDate };
   const p = join(import.meta.dirname, "..", "data", "market", `${tradeDate}.json`);
   if (!existsSync(p)) {
     console.warn(
@@ -209,7 +235,9 @@ function narrativeOf(p: BriefPayload) {
   };
 }
 
-const SESSION_KO: Record<BriefSession, string> = { am: "프리마켓", pm: "마감 종합" };
+const SESSION_KO: Record<BriefSession, string> = {
+  am: "프리마켓", pm: "마감 종합", mid1: "중간 1", mid2: "중간 2", mid3: "중간 3",
+};
 
 function report(p: BriefPayload) {
   console.log(
@@ -284,8 +312,8 @@ async function ingestOne(run: Run): Promise<number | null> {
 
 async function main() {
   const want = opt("session");
-  if (want && want !== "am" && want !== "pm") {
-    console.error(`--session은 am 또는 pm입니다: ${want}`);
+  if (want && !["am", "pm", "mid1", "mid2", "mid3"].includes(want)) {
+    console.error(`--session은 am, pm, mid1~mid3 중 하나입니다: ${want}`);
     process.exit(2);
   }
 

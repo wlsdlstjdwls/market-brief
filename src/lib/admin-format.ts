@@ -5,10 +5,13 @@
  * 라벨 하나 쓰겠다고 import 하는 순간 Neon 드라이버가 브라우저 번들에 딸려 온다.
  * 회차 목록이 무한 스크롤이 되면서 실제로 그 상황이 생겼다.
  */
-export type Session = "am" | "pm";
+export type Session = "am" | "pm" | "mid1" | "mid2" | "mid3";
 
 /** 회차 라벨. 화면 문구는 `queries.ts`의 `SESSION_LABEL`과 같은 말을 쓴다 */
-export const SESSION_LABEL: Record<string, string> = { am: "아침 브리핑", pm: "마감 브리핑" };
+export const SESSION_LABEL: Record<string, string> = {
+  am: "아침 브리핑", pm: "마감 브리핑",
+  mid1: "중간 브리핑", mid2: "중간 브리핑 2", mid3: "중간 브리핑 3",
+};
 
 /**
  * `2026-09-18T07:34` → `07:34`. 날짜가 거래일과 다르면 날짜를 앞에 붙인다.

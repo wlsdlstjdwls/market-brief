@@ -3,6 +3,7 @@ import { renderMarkdown, renderText } from "../lib/render";
 import { weekdayKo } from "../lib/date";
 import { displayLabel, expandLines, impactWord } from "../lib/labels";
 import { SESSION_LABEL, type Session } from "../lib/queries";
+import { flashLine, type FlashTrigger } from "../lib/flash";
 import BriefIndexSpy from "./BriefIndexSpy";
 import ExternalIcon from "./ExternalIcon";
 import SessionTabs from "./SessionTabs";
@@ -22,6 +23,8 @@ interface Props {
     marketSummary: string;
     /** 그 회차가 인용한 기사. jsonb라 모양을 믿지 않고 toSources가 확인한다 */
     sources?: unknown;
+    /** 중간 브리핑의 발동 스냅샷(flash_event.triggers). 사유 한 줄이 여기서만 나온다 */
+    flash?: unknown;
   };
   /** 그날 발행된 회차. 둘이면 탭이 나온다. 하나면 탭을 그리지 않는다. */
   sessions?: Session[];
@@ -349,6 +352,9 @@ export default function BriefView({
   topics = [],
   recent = [],
 }: Props) {
+  const why = brief.session.startsWith("mid")
+    ? flashLine(Array.isArray(brief.flash) ? (brief.flash as FlashTrigger[]) : null)
+    : "";
   const blocks: Array<{
     id: string;
     label: string;
@@ -510,6 +516,14 @@ export default function BriefView({
             {sessions.length > 1 ? null : <span>{SESSION_LABEL[brief.session]}</span>}
             {posted ? <span>{posted}</span> : null}
           </p>
+
+          {/* 중간 브리핑이 왜 나왔나. 숫자는 발동 때 받은 시세 스냅샷이다(원고에서 읽지 않는다) */}
+          {why ? (
+            <p className="flash-why">
+              <span className="flash-why-tag">장중 급변</span>
+              <span>{why}</span>
+            </p>
+          ) : null}
 
           {top?.impact ? (
             <div className="top-impact">

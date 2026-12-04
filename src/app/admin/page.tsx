@@ -42,7 +42,7 @@ function BriefLine({ b }: { b: BriefRow }) {
         <i>{SESSION_LABEL[b.session] ?? b.session}</i>
       </span>
       <span className="adm-brief-head">
-        <Link href={`/brief/${b.tradeDate}${b.session === "am" ? "?s=am" : ""}`} target="_blank">
+        <Link href={`/brief/${b.tradeDate}${b.session === "pm" ? "" : `?s=${b.session}`}`} target="_blank">
           {b.headline}
         </Link>
       </span>

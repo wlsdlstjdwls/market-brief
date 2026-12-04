@@ -18,7 +18,7 @@ import { weekdayKo } from "../../lib/date";
 export interface ArchiveItem {
   tradeDate: string;
   headline: string;
-  sessions: Array<"am" | "pm">;
+  sessions: string[];
 }
 
 export default function ArchiveList({ items }: { items: ArchiveItem[] }) {

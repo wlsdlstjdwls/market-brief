@@ -1,0 +1,51 @@
+# 중간 브리핑 요청 (2026-12-04).
+#
+# /api/cron/flash가 급변을 감지하면 이 워크플로를 workflow_dispatch로 부른다.
+# 여기서 이슈를 하나 열고, 그 이슈가 claude.ai 루틴 "중간 브리핑"을 깨운다(GitHub 트리거,
+# 조건: issues.opened + 제목이 "[중간 브리핑]"으로 시작 + 작성자가 github-actions[bot]).
+#
+# 루틴 API 토큰 방식을 쓰지 않는 이유는 claude.ai 화면에서 토큰 발급이 실패했기 때문이다(2026-12-04).
+# 이 저장소는 공개라 누구나 이슈를 열 수 있다. 그래서 작성자 조건이 반드시 있어야 한다 —
+# 이 워크플로의 GITHUB_TOKEN으로 연 이슈만 github-actions[bot] 이름이 붙는다.
+#
+# 이슈는 열자마자 닫는다(기록만 남긴다). 루틴은 열림 이벤트로 이미 깨어난 뒤다.
+
+name: flash-request
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "이슈 제목. [중간 브리핑]으로 시작해야 루틴이 깨어난다"
+        required: true
+        type: string
+      body:
+        description: "루틴에 넘길 글(routineText)"
+        required: true
+        type: string
+
+permissions:
+  issues: write
+
+concurrency:
+  group: flash-request
+  cancel-in-progress: false
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 이슈 열기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
+        run: |
+          URL=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$BODY")
+          echo "열림: $URL"
+          echo "### $TITLE" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+          # 루틴은 열림 이벤트로 깨어난다. 목록이 쌓이지 않게 바로 닫는다
+          sleep 5
+          gh issue close "$URL" --comment "중간 브리핑 루틴에 넘겼다. 기록용으로 닫는다." >/dev/null

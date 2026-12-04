@@ -13,6 +13,7 @@
 import { scan } from "./guard";
 import { isRegistryName } from "./registry";
 import { SESSION_LABEL, type Session } from "./queries";
+import { flashLine, type FlashTrigger } from "./flash";
 import { SITE_NAME, SITE_URL } from "./site";
 import { displayLabel, expandLines, impactWord } from "./labels";
 
@@ -33,6 +34,8 @@ export interface NotifyBrief {
   summary: string;
   marketSummary?: string;
   macroCommentary?: string;
+  /** 중간 브리핑의 발동 스냅샷. 머리줄 아래 사유 한 줄이 된다 */
+  flash?: FlashTrigger[] | null;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -123,16 +126,20 @@ export function compose(
   b: NotifyBrief,
   topics: NotifyTopic[] = [],
 ): { chunks: string[]; prose: string; url: string } {
-  const url = `${SITE_URL}/brief/${b.tradeDate}${b.session === "am" ? "?s=am" : ""}`;
+  const url = `${SITE_URL}/brief/${b.tradeDate}${b.session === "pm" ? "" : `?s=${b.session}`}`;
+  // 중간 브리핑 사유. 숫자는 발동 때 받은 시세 스냅샷이다(원고 산문에서 읽지 않는다)
+  const why = b.session.startsWith("mid") ? flashLine(b.flash) : "";
   const headline = b.headline.trim();
   const summary = b.summary.trim();
 
   /** 서식을 입힌 문단들과, 검사에 넣을 맨 문장들을 나란히 쌓는다. */
   const blocks: string[] = [];
   const plain: string[] = [headline, summary];
+  if (why) plain.push(why);
 
   blocks.push(
-    `<b>${esc(SITE_NAME)}</b>  |  ${esc(SESSION_LABEL[b.session])}\n${dateLine(b.tradeDate)}`,
+    `<b>${esc(SITE_NAME)}</b>  |  ${esc(SESSION_LABEL[b.session])}\n${dateLine(b.tradeDate)}` +
+      (why ? `\n<code>장중 급변</code> ${esc(why)}` : ""),
   );
   blocks.push(
     summary && summary !== headline

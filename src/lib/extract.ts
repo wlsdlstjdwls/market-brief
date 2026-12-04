@@ -40,7 +40,8 @@ export interface DroppedBlock {
   sample: string;
 }
 
-export type BriefSession = "am" | "pm";
+/** mid1~mid3은 중간 브리핑(2026-12-04). 장중 급변 때만 나온다 */
+export type BriefSession = "am" | "pm" | "mid1" | "mid2" | "mid3";
 
 export interface BriefPayload {
   tradeDate: string;

@@ -18,7 +18,11 @@ export const termType = pgEnum("term_type", ["name", "code", "alias", "phrase"])
 export const auditResult = pgEnum("audit_result", ["pass", "fail"]);
 export const auditStage = pgEnum("audit_stage", ["ingest", "publish", "render"]);
 export const topicKind = pgEnum("topic_kind", ["news", "theme", "sector"]);
-export const briefSession = pgEnum("brief_session", ["am", "pm"]);
+/**
+ * mid1~mid3은 중간 브리핑(2026-12-04). 장중 급변 때만 나오고 하루 최대 세 편이다.
+ * 유니크 키 (trade_date, session)를 그대로 두려고 편마다 값을 따로 뒀다.
+ */
+export const briefSession = pgEnum("brief_session", ["am", "pm", "mid1", "mid2", "mid3"]);
 
 /** 일자별 브리핑 본문. 여기에 들어가는 텍스트는 전부 차단 필터를 통과한 것만. */
 export const dailyBrief = pgTable(
@@ -277,4 +281,33 @@ export const finStock = pgTable(
     detail: jsonb("detail").notNull(),
   },
   (t) => [uniqueIndex("fin_stock_pk").on(t.runDate, t.code)]
+);
+
+/**
+ * 중간 브리핑 발동 기록 (2026-12-04). `/api/cron/flash`가 쓴다.
+ *
+ * 종목 칸은 없다. triggers는 지수 스냅샷([{market: "KOSPI" | "KOSDAQ" | "NQ", ...}])이고
+ * 화면과 텔레그램의 사유 한 줄("코스피 장중 고점 … 대비 -6.70%")이 여기서만 나온다.
+ * 원고 산문에서 숫자를 읽지 않는다(절대 규칙 4).
+ *
+ * status: fired(루틴을 깨웠다, 원고 대기) → published(적재됨) | expired(시간 안에 원고 없음) | failed(루틴 호출 실패)
+ */
+export const flashEvent = pgTable(
+  "flash_event",
+  {
+    id: serial("id").primaryKey(),
+    tradeDate: date("trade_date").notNull(),
+    /** 그날 몇 번째인가. 회차 값 mid{seq}와 같다 */
+    seq: integer("seq").notNull(),
+    /** 원고 폴더 이름. mid1-1450 */
+    runId: varchar("run_id", { length: 32 }).notNull(),
+    firedAt: timestamp("fired_at", { withTimezone: true }).notNull().defaultNow(),
+    triggers: jsonb("triggers").notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("fired"),
+    /** 루틴 실행 세션 주소(claude.ai). 원고가 안 오면 여기서 로그를 본다 */
+    sessionUrl: text("session_url"),
+    error: text("error"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("flash_event_trade_date_seq_key").on(t.tradeDate, t.seq)],
 );

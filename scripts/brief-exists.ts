@@ -13,6 +13,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "../src/db";
 import { dailyBrief } from "../src/db/schema";
+import type { Session } from "../src/lib/queries";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -38,7 +39,7 @@ const rows = await db
   .where(
     and(
       eq(dailyBrief.tradeDate, date),
-      eq(dailyBrief.session, session as "am" | "pm"),
+      eq(dailyBrief.session, session as Session),
       eq(dailyBrief.status, "published"),
     ),
   )

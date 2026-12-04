@@ -28,7 +28,7 @@ function Row({ b }: { b: BriefRow }) {
       <td>{SESSION_LABEL[b.session] ?? b.session}</td>
       <td>{b.status === "published" ? "발행" : b.status === "draft" ? "초안" : "차단"}</td>
       <td className="adm-cell-wide">
-        <Link href={`/brief/${b.tradeDate}${b.session === "am" ? "?s=am" : ""}`} target="_blank">
+        <Link href={`/brief/${b.tradeDate}${b.session === "pm" ? "" : `?s=${b.session}`}`} target="_blank">
           {b.headline}
         </Link>
         {b.proseLen === 0 && <i className="adm-flag">산문 없음</i>}

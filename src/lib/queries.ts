@@ -3,7 +3,7 @@ import { db, hasDb } from "../db/index";
 import { dailyBrief } from "../db/schema";
 
 export type Brief = typeof dailyBrief.$inferSelect;
-export type Session = "am" | "pm";
+export type Session = "am" | "pm" | "mid1" | "mid2" | "mid3";
 
 /**
  * 화면에 쓰는 이름. DB의 am/pm과 1:1이다.
@@ -13,13 +13,31 @@ export type Session = "am" | "pm";
 export const SESSION_LABEL: Record<Session, string> = {
   pm: "마감 브리핑",
   am: "아침 브리핑",
+  // 중간 브리핑(2026-12-04). 장중 급변 때만 나오고 하루 최대 세 편이다
+  mid1: "중간 브리핑",
+  mid2: "중간 브리핑 2",
+  mid3: "중간 브리핑 3",
 };
 
-/** 탭은 항상 이 순서다. 기본(먼저 보여줄 것)이 앞. */
-export const SESSION_ORDER: Session[] = ["pm", "am"];
+/**
+ * 탭은 항상 이 순서다. 기본(먼저 보여줄 것)이 앞 — 그날 있는 회차 중 맨 앞이 기본이다.
+ * 마감판이 있으면 마감판, 없으면 가장 늦은 중간판, 그것도 없으면 아침판.
+ */
+export const SESSION_ORDER: Session[] = ["pm", "mid3", "mid2", "mid1", "am"];
 
 export function isSession(v: unknown): v is Session {
-  return v === "am" || v === "pm";
+  return typeof v === "string" && (SESSION_ORDER as string[]).includes(v);
+}
+
+/** 그날 기본으로 보여 줄 회차 */
+export function defaultSession(sessions: readonly Session[]): Session {
+  return SESSION_ORDER.find((s) => sessions.includes(s)) ?? "pm";
+}
+
+/** 날짜 페이지 주소. 기본 회차는 `?s=`를 붙이지 않는다 */
+export function sessionHref(basePath: string, s: Session, sessions?: readonly Session[]): string {
+  const dflt = sessions ? defaultSession(sessions) : "pm";
+  return s === dflt ? basePath : `${basePath}?s=${s}`;
 }
 
 export interface BriefListItem {
@@ -51,23 +69,24 @@ export async function listBriefs(limit = 60): Promise<BriefListItem[]> {
       .from(dailyBrief)
       .where(eq(dailyBrief.status, "published"))
       .orderBy(desc(dailyBrief.tradeDate))
-      // 날짜마다 최대 두 행이므로 넉넉히 받아서 접는다.
-      .limit(limit * 2);
+      // 날짜마다 여러 행(아침, 중간 최대 셋, 마감)이므로 넉넉히 받아서 접는다.
+      .limit(limit * 5);
 
     const byDate = new Map<string, (typeof rows)[number]>();
     const sessionsOf = new Map<string, Session[]>();
     for (const r of rows) {
       sessionsOf.set(r.tradeDate, [...(sessionsOf.get(r.tradeDate) ?? []), r.session as Session]);
       const cur = byDate.get(r.tradeDate);
-      // 같은 날짜면 pm이 이긴다. pm이 없는 날만 am이 대표가 된다.
-      if (!cur || (cur.session === "am" && r.session === "pm")) byDate.set(r.tradeDate, r);
+      // 같은 날짜면 SESSION_ORDER 앞쪽이 대표다(마감 > 중간 > 아침).
+      const rank = (s: string) => SESSION_ORDER.indexOf(s as Session);
+      if (!cur || rank(r.session) < rank(cur.session)) byDate.set(r.tradeDate, r);
     }
     return [...byDate.values()]
       .sort((a, b) => (a.tradeDate < b.tradeDate ? 1 : -1))
       .slice(0, limit)
       .map(({ tradeDate, headline, summary, publishedAt }) => ({
         tradeDate, headline, summary, publishedAt,
-        sessions: (sessionsOf.get(tradeDate) ?? []).sort(),
+        sessions: SESSION_ORDER.filter((s) => (sessionsOf.get(tradeDate) ?? []).includes(s)).reverse(),
       }));
   } catch (e) {
     console.error("listBriefs 실패:", e);
@@ -89,6 +108,8 @@ export interface BriefDayItem {
     macroCommentary: string;
     marketSummary: string;
     sources: unknown;
+    /** 중간 브리핑의 발동 스냅샷(flash_event.triggers). 다른 회차는 null */
+    flash: unknown;
   };
   topics: Array<{
     kind: string;
@@ -132,6 +153,10 @@ export async function getBriefDay(tradeDate?: string): Promise<BriefDayItem[]> {
                  b.macro_commentary                    AS "macroCommentary",
                  b.market_summary                      AS "marketSummary",
                  b.sources,
+                 (SELECT f.triggers FROM flash_event f
+                   WHERE f.trade_date = b.trade_date AND f.seq::text = substr(b.session::text, 4)
+                     AND b.session::text LIKE 'mid%'
+                   LIMIT 1)                            AS flash,
                  (SELECT coalesce(jsonb_agg(
                            jsonb_build_object('kind', t.kind, 'rank', t.rank, 'title', t.title,
                                               'impact', t.impact, 'lines', t.lines,

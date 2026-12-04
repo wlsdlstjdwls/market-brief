@@ -22,7 +22,9 @@
  */
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../src/db";
-import { briefTopic, dailyBrief } from "../src/db/schema";
+import { briefTopic, dailyBrief, flashEvent } from "../src/db/schema";
+import type { Session } from "../src/lib/queries";
+import type { FlashTrigger } from "../src/lib/flash";
 import { compose, violations } from "../src/lib/notify";
 
 /** 이보다 오래 전에 발행된 회차는 보내지 않는다. 재적재 사고 방지용. */
@@ -101,7 +103,7 @@ async function main() {
   }
 
   const where = [eq(dailyBrief.tradeDate, date), eq(dailyBrief.status, "published")];
-  if (session) where.push(eq(dailyBrief.session, session as "am" | "pm"));
+  if (session) where.push(eq(dailyBrief.session, session as Session));
   if (!force) where.push(isNull(dailyBrief.notifiedAt));
 
   const rows = await db
@@ -147,8 +149,19 @@ async function main() {
       .where(eq(briefTopic.briefId, b.id))
       .orderBy(briefTopic.kind, briefTopic.rank);
 
+    // 중간 브리핑이면 발동 스냅샷(사유 한 줄의 숫자)을 같이 싣는다
+    let flash: FlashTrigger[] | null = null;
+    if (b.session.startsWith("mid")) {
+      const [ev] = await db
+        .select({ triggers: flashEvent.triggers })
+        .from(flashEvent)
+        .where(and(eq(flashEvent.tradeDate, b.tradeDate), eq(flashEvent.seq, Number(b.session.slice(3)))))
+        .limit(1);
+      flash = (ev?.triggers as FlashTrigger[] | undefined) ?? null;
+    }
+
     const { chunks, prose } = compose(
-      b,
+      { ...b, flash },
       topics.map((t) => ({
         kind: t.kind,
         title: t.title,

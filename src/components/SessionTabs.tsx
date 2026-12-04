@@ -25,12 +25,21 @@
  */
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { SESSION_LABEL, SESSION_ORDER, type Session } from "../lib/queries";
+import { defaultSession, SESSION_LABEL, SESSION_ORDER, sessionHref, type Session } from "../lib/queries";
 
-/** 주소의 `?s=`를 `<html data-session>`에 옮긴다. 기본값은 마감 브리핑이다. */
-function sync() {
+/** 탭이 셋 이상이면(중간 브리핑이 낀 날) 휴대폰 폭에 맞게 짧게 쓴다 */
+const SHORT: Record<Session, string> = {
+  am: "아침", mid1: "중간", mid2: "중간 2", mid3: "중간 3", pm: "마감",
+};
+
+/**
+ * 주소의 `?s=`를 `<html data-session>`에 옮긴다. 그날 없는 회차면 그날 기본 회차다
+ * (마감판이 있으면 마감판, 없으면 가장 늦은 중간판, 그것도 없으면 아침판).
+ */
+function sync(sessions: readonly Session[]) {
   const s = new URLSearchParams(location.search).get("s");
-  document.documentElement.dataset.session = s === "am" ? "am" : "pm";
+  document.documentElement.dataset.session =
+    s && (sessions as string[]).includes(s) ? s : defaultSession(sessions);
 }
 
 export default function SessionTabs({
@@ -58,24 +67,28 @@ export default function SessionTabs({
    * 뒤로 가기도 같이 본다. pushState는 popstate를 안 띄우므로 브라우저가 주소를
    * 되돌릴 때만 온다 — 안 맞추면 주소는 마감판인데 화면은 아침판이다.
    */
+  const key = sessions.join(",");
   useEffect(() => {
-    sync();
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, [pathname]);
+    const list = key.split(",") as Session[];
+    const run = () => sync(list);
+    run();
+    window.addEventListener("popstate", run);
+    return () => window.removeEventListener("popstate", run);
+  }, [pathname, key]);
 
   if (shown.length < 2) return null;
 
   return (
     <nav className="tabs" aria-label="회차">
       {shown.map((s) => {
-        const href = s === "pm" ? basePath : `${basePath}?s=${s}`;
+        const href = sessionHref(basePath, s, shown);
         return (
           <a
             key={s}
             href={href}
             className="tab"
             data-s={s}
+            data-default={s === shown[0] ? "" : undefined}
             onClick={(e) => {
               // 두 회차가 한 문서에 없으면 가로채지 않는다. 그 페이지로 그냥 간다
               if (!inline) return;
@@ -86,7 +99,7 @@ export default function SessionTabs({
               document.documentElement.dataset.session = s;
             }}
           >
-            {SESSION_LABEL[s]}
+            {shown.length > 2 ? SHORT[s] : SESSION_LABEL[s]}
           </a>
         );
       })}
