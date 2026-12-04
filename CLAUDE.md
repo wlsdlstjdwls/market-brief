@@ -1454,6 +1454,11 @@ KRX 휴장일은 연초에 확정 공시되므로 미리 구워도 정확도를 
   루틴의 GitHub 트리거(`issues.opened`, 작성자 `github-actions[bot]`, 제목 `[중간 브리핑]`으로 시작).
   **이 저장소는 공개라 누구나 이슈를 열 수 있다. 작성자 조건을 지우지 말 것.** 필요한 값은 기존 `GH_DISPATCH_TOKEN` 하나다.
   `flash-request.yml`이 main에 있어야 dispatch가 된다(푸시 필요).
+- **배포 (2026-12-04)**: 커밋 `ddb3d6b`, `8d25979`를 `vercel deploy --prod`. `vercel crons ls`에 `/api/cron/flash */10` 등록, 헤더 없이 401.
+  연결 시험: 이슈 #1 → 루틴이 깨어나 기사 검색 후 원고 푸시(약 2분) → 로컬 `buildPayload`로 카드 3장 통과 확인 → 시험 원고는 지웠다.
+  루틴은 이슈를 읽으려고 세션 안에서 market-brief 접근을 스스로 요청한다(`add_repo`). 쓰기는 지시문이 막는다.
+  `CRON_SECRET`이 민감값이라 `vercel env pull`로 안 받아진다. dry-run은 Vercel 화면에서 값을 꺼내 손으로 부른다.
+- 원고 문단이 `배럴`(배럴당) 오탐으로 버려지는 일이 있다(시험 원고 섹션 3 한 문단). 기존과 같은 오탐이라 손대지 않았다.
 - 토큰 방식도 코드에 남아 있다. Vercel env `FLASH_ROUTINE_ID`, `FLASH_ROUTINE_TOKEN`을 넣으면 이슈 대신 루틴 API를 바로 부른다.
 - 호출이 실패하면 발동 줄이 `failed`로 남고 다음 회에 다시 시도한다.
 - 루틴 API는 실험 단계이고 멱등 키가 없다. 호출을 재시도하지 않는다(세션이 하나 더 생긴다). 루틴당 시간당 30회 제한.
