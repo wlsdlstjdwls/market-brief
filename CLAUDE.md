@@ -852,6 +852,14 @@ ISR은 낡은 판을 먼저 내주고 뒤에서 다시 만든다. 날짜 페이�
   **버크셔 해서웨이는 뺐다.** 티커 `BRK-B`의 하이픈을 `CODE_RE`(종목 주소)가 받지 않는다.
 - 11-28 회차에는 `add-fin-stocks.ts`(국내), `ingest-global.ts`, `ingest-etf.ts`, `fetch-div.ts`, `stock-news.ts` 순으로 손으로 넣었다.
 
+### 양자, 보안 그룹 (2026-12-04, 사용자 지시)
+
+- **국내 9종목** — 양자(엑스게이트, 아이씨티케이, 우리넷, 케이씨에스, 드림시큐리티, 아이티센피엔에스, 케이사인), 보안(안랩, 라온시큐어) 신설.
+  `claude-instructions` 커밋 `502c62c`로 4.4절에 넣고 푸시했다. DART 정식 이름이 KRX 이름과 같아 `ALIAS`는 고치지 않았다.
+- 11-28 회차에는 `fin_trend.py`(9종목만 담은 임시 목록) → `add-fin-stocks.ts` → `fetch-div.ts` → `stock-news.ts` 순으로 손으로 넣었다(311종목).
+  아이씨티케이, 아이티센피엔에스는 상장이 짧아 분기 7개다.
+- **이 PC의 `scripts/requirements.txt`는 Fasoo DRM이 암호화한 상태다.** 커밋하면 Actions의 `pip install`이 깨지니 올리지 않는다.
+
 ### ETF (2026-11-30, 사용자 지시 "한국 ETF, 미국 ETF, 수집이랑 주마다 리포팅도")
 
 156개(국내 상장 93, 미국 상장 63. 지수, 고배당, 커버드콜, 액티브, 테마, 해외지수, 업종, 채권/금/현금, 레버리지). 목록은 **`data/etf-watchlist.json`**
