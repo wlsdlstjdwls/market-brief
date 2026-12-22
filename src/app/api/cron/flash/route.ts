@@ -1,7 +1,7 @@
 /**
  * 중간 브리핑 (2026-12-04, 사용자 지시) — 장중 급변 감지와 그 뒤처리.
  *
- *   Vercel Cron(10분마다) → 여기
+ *   Vercel Cron(20분마다) → 여기
  *     ① 앞서 깨운 루틴의 원고가 올라왔나 본다. 안 올라왔으면 daily-update.yml을 mid{n}으로 다시 부른다
  *     ② 코스피, 코스닥(국내 정규장 안), 나스닥100 선물의 시세를 받아 기준을 넘었나 본다(src/lib/flash.ts)
  *     ③ 넘었으면 flash_event에 한 줄 쓰고 claude.ai 루틴을 깨운다
@@ -126,7 +126,7 @@ async function followUp(now: Date): Promise<Array<Record<string, unknown>>> {
         .where(eq(flashEvent.id, ev.id));
       out.push({ runId: ev.runId, status: "expired" });
     } else if (ageMin >= INGEST_AFTER_MIN) {
-      // 원고가 아직 없으면 워크플로가 --skip-missing으로 조용히 끝난다. 10분마다 다시 온다.
+      // 원고가 아직 없으면 워크플로가 --skip-missing으로 조용히 끝난다. 20분마다 다시 온다.
       const err = await dispatch(ev.tradeDate, session);
       out.push({ runId: ev.runId, status: "waiting", dispatched: !err, error: err ?? undefined });
     } else {

@@ -76,7 +76,7 @@
 | `scripts/notify-failure.sh` | 워크플로 실패 알림. 회차, 실패 step, 실패 시각을 줄을 나눠 보낸다 |
 | `src/lib/flash.ts` | 중간 브리핑 감지 규칙, 회차 이름, 사유 한 줄. **순수 함수만** |
 | `src/lib/flash-quotes.ts` | 감지용 시세(Yahoo 일봉 + 1분봉) |
-| `src/app/api/cron/flash/route.ts` | 10분마다 감지 → 루틴 호출 → 원고 대기 중이면 적재 워크플로 호출 |
+| `src/app/api/cron/flash/route.ts` | 20분마다 감지 → 루틴 호출 → 원고 대기 중이면 적재 워크플로 호출 |
 | `scripts/add-flash.ts` | `brief_session`에 mid1~3, `flash_event` 표 추가 (1회성, 2026-12-04 적용 완료, 아무것도 지우지 않음) |
 | `docs/flash-routine-prompt.md` | 중간 브리핑 루틴 지시문. 고치면 루틴에도 같이 넣는다 |
 | `.github/workflows/flash-request.yml` | 중간 브리핑 요청 이슈를 연다. 루틴의 GitHub 트리거가 이걸 본다 |
@@ -1425,8 +1425,8 @@ KRX 휴장일은 연초에 확정 공시되므로 미리 구워도 정확도를 
 
 장중에 지수가 크게 움직인 날만 나오는 회차다. 회차 값은 `mid1`~`mid3`(하루 최대 세 편), 화면 이름은 "중간 브리핑".
 
-    Vercel Cron */10 → /api/cron/flash
-      ① 원고 대기 중인 발동이 있으면 daily-update.yml을 session=mid{n}으로 부른다(8분 뒤부터 10분마다, 120분 넘으면 expired)
+    Vercel Cron */20 → /api/cron/flash
+      ① 원고 대기 중인 발동이 있으면 daily-update.yml을 session=mid{n}으로 부른다(8분 뒤부터 20분마다, 120분 넘으면 expired)
       ② 코스피, 코스닥(국내 정규장 09:00~15:30), 나스닥100 선물(시세가 살아 있으면 언제나) 판정
       ③ 넘으면 flash_event 한 줄 + 루틴 호출(trig_01Xt5DuyrvXDA3sYx1ESq9EL, 이슈 경유)
     루틴 → stock-analysis {거래일}/mid{n}-{HHMM}/일일리포트.md 푸시
@@ -1455,6 +1455,7 @@ KRX 휴장일은 연초에 확정 공시되므로 미리 구워도 정확도를 
   **이 저장소는 공개라 누구나 이슈를 열 수 있다. 작성자 조건을 지우지 말 것.** 필요한 값은 기존 `GH_DISPATCH_TOKEN` 하나다.
   `flash-request.yml`이 main에 있어야 dispatch가 된다(푸시 필요).
 - **배포 (2026-12-04)**: 커밋 `ddb3d6b`, `8d25979`를 `vercel deploy --prod`. `vercel crons ls`에 `/api/cron/flash */10` 등록, 헤더 없이 401.
+- **주기를 10분에서 20분으로 늘렸다(2026-12-22, 사용자 결정).** 10분마다 24시간 DB를 깨워 Neon 무료 컴퓨트(프로젝트당 월 100 CU-시간)가 거의 찼다. 무료 플랜은 깨어난 뒤 5분이 지나야 잠들어서 10분 주기면 하루의 절반이 켜져 있다(월 90~100 추정). 20분이면 월 50~55 추정. 감지와 발동 뒤 적재가 최대 20분 늦어진다. `followUp()`이 휴장일 판정보다 먼저 DB를 읽으므로 주말에도 깨운다 — 더 줄이려면 주기보다 이 순서를 바꾼다. **주기를 다시 당기기 전에 Neon 사용량부터 본다.**
   연결 시험: 이슈 #1 → 루틴이 깨어나 기사 검색 후 원고 푸시(약 2분) → 로컬 `buildPayload`로 카드 3장 통과 확인 → 시험 원고는 지웠다.
   루틴은 이슈를 읽으려고 세션 안에서 market-brief 접근을 스스로 요청한다(`add_repo`). 쓰기는 지시문이 막는다.
   `CRON_SECRET`이 민감값이라 `vercel env pull`로 안 받아진다. dry-run은 Vercel 화면에서 값을 꺼내 손으로 부른다.
