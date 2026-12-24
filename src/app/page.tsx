@@ -1,5 +1,7 @@
 import BriefDay from "../components/BriefDay";
 import Shell from "../components/Shell";
+import WeekStrip from "../components/calendar/WeekStrip";
+import { getMarketCalendar } from "../lib/calendar-sources";
 import { getBriefDay, listBriefs } from "../lib/queries";
 
 export const revalidate = 300;
@@ -12,7 +14,8 @@ export const revalidate = 300;
  * 무시된다. `/?s=am`은 브라우저의 인라인 스크립트가 읽는다.
  */
 export default async function Home() {
-  const items = await getBriefDay();
+  // 일정 원천이 막혀도 브리핑은 떠야 한다. getMarketCalendar는 원천마다 실패를 삼키지만 한 겹 더 둔다
+  const [items, cal] = await Promise.all([getBriefDay(), getMarketCalendar().catch(() => null)]);
   const recent = (await listBriefs(7))
     .filter((b) => b.tradeDate !== items[0]?.brief.tradeDate)
     .slice(0, 6);
@@ -27,5 +30,7 @@ export default async function Home() {
     );
   }
 
-  return <BriefDay items={items} basePath="/" recent={recent} />;
+  // 이번 주 일정. 지표와 시장 일정만 싣는다(기업 실적, 종목명 없음 — WeekStrip 주석)
+  const lead = cal ? <WeekStrip events={cal.events} today={cal.today} /> : null;
+  return <BriefDay items={items} basePath="/" recent={recent} lead={lead} />;
 }

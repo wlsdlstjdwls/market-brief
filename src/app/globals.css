@@ -227,7 +227,8 @@ a:hover {
     inset: auto 0 0 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    /* 메뉴 넷 + 구독. 2026-12-24 증시 일정이 들어와 다섯 칸 */
+    grid-template-columns: repeat(5, 1fr);
     height: var(--tabbar-h);
     padding-bottom: env(safe-area-inset-bottom);
     background: #fff;
@@ -7730,4 +7731,615 @@ button.ixc-card.is-sel {
 .stx-sum-summary:focus-visible {
   outline: 2px solid var(--impact-max);
   outline-offset: 2px;
+}
+
+/* ---------- 증시 일정 (2026-12-24, /calendar와 홈 1주일 블록) ----------
+   색은 "예상 상회(빨강) / 하회(파랑)" 글자와 작은 "중요" 배지(머스터드)에만 쓴다.
+   시안 단계에서 노란 형광 바탕, 나라별 검은 칸 / 흰 칸, 색 테두리 배지가 "요란하고 눈 아프다"로 물렸다.
+   나라는 회색 글자, 중요 일정은 굵기로 가른다. 상자는 두지 않고 가는 선만 쓴다. */
+
+.cal-verdict {
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.cal-verdict[data-v="상회"] {
+  color: var(--up);
+}
+
+.cal-verdict[data-v="하회"] {
+  color: var(--down);
+}
+
+.cal {
+  margin-top: 8px;
+}
+
+/* page-sub의 52ch가 이 한 줄을 어절 중간에서 접는다 */
+.cal-sub {
+  max-width: none;
+}
+
+.cal-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cal-switch {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--fg);
+}
+
+.cal-switch button {
+  min-width: 78px;
+  padding: 9px 18px;
+  border: 0;
+  background: #fff;
+  color: var(--fg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cal-switch button[aria-selected="true"] {
+  background: var(--fg);
+  color: #fff;
+}
+
+.cal-monthbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  margin-top: 4px;
+}
+
+.cal-month {
+  margin: 0 6px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+/* 글자형 단추는 늘 밑줄(전역 지시) */
+.cal-textbtn {
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.cal-textbtn:disabled {
+  color: var(--faintest);
+  cursor: default;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 0.8fr));
+  margin-top: 14px;
+  border-top: 2px solid var(--fg);
+  border-left: 1px solid var(--line);
+}
+
+.cal-dow {
+  padding: 8px 10px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.cal-dow[data-weekend] {
+  color: var(--fainter);
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  min-height: 108px;
+  padding: 9px 10px 11px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .cal-cell:hover {
+    background: var(--tint);
+  }
+}
+
+.cal-cell[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+.cal-cell-date {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.cal-cell-date b {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-cell[data-out] .cal-cell-date b {
+  color: var(--faintest);
+}
+
+.cal-cell[data-today] .cal-cell-date b {
+  padding: 0 6px;
+  background: var(--fg);
+  color: #fff;
+}
+
+.cal-today {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.cal-cell-ev {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.cal-cell-ev[data-hot] {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.cal-cell-c {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--fainter);
+}
+
+.cal-cell-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-cell-ev .cal-verdict {
+  flex: none;
+  font-size: 11.5px;
+}
+
+.cal-cell-more {
+  font-size: 12px;
+  color: var(--fainter);
+}
+
+.cal-cell-n {
+  display: none;
+}
+
+.cal-day {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 2px solid var(--fg);
+}
+
+.cal-day-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.cal-day-title span,
+.cal-group-date span {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.cal-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-row-when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cal-row-c {
+  font-weight: 700;
+}
+
+.cal-row-time {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-row-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.cal-row-title[data-hot] {
+  font-weight: 800;
+}
+
+.cal-row-link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cal-hot {
+  margin-left: 8px;
+  padding: 1px 7px;
+  background: #e8b931;
+  color: #0a0a0a;
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+
+.cal-row-desc {
+  max-width: 68ch;
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--faint);
+}
+
+.cal-row-nums {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 18px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-row-nums b {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--fg);
+}
+
+.cal-row-react {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.cal-row-react b {
+  color: var(--fg);
+}
+
+.cal-row-react span {
+  margin-left: 8px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-sec {
+  margin-top: 36px;
+}
+
+.cal-sec:first-of-type {
+  margin-top: 20px;
+}
+
+.cal-sec-title {
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--fg);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.cal-dday {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-dday li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 20px 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cal-dday li + li {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+
+.cal-dday-n {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.cal-dday-t {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cal-dday-w {
+  font-size: 13.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-group {
+  margin-top: 22px;
+}
+
+.cal-group-date {
+  margin: 0;
+  padding: 7px 12px;
+  background: var(--tint);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cal-more {
+  margin-top: 16px;
+}
+
+.cal-note {
+  max-width: 92ch;
+  margin: 32px 0 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--faint);
+}
+
+.cal-fail {
+  margin: 20px 0 0;
+  padding: 12px 14px;
+  background: var(--tint);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+@media (max-width: 739px) {
+  .cal-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .cal-dow {
+    padding: 6px 0;
+    text-align: center;
+  }
+
+  .cal-cell {
+    align-items: center;
+    gap: 3px;
+    min-height: 58px;
+    padding: 8px 2px;
+  }
+
+  .cal-cell-ev,
+  .cal-cell-more,
+  .cal-today {
+    display: none;
+  }
+
+  .cal-cell-n {
+    display: block;
+    font-size: 11.5px;
+    color: var(--fainter);
+  }
+
+  .cal-cell-n[data-hot] {
+    color: var(--fg);
+    font-weight: 700;
+  }
+
+  .cal-row {
+    grid-template-columns: 1fr;
+  }
+
+  .cal-row-when {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .cal-dday {
+    grid-template-columns: 1fr;
+  }
+
+  .cal-dday li,
+  .cal-dday li + li {
+    padding: 14px 0;
+    border-left: 0;
+  }
+}
+
+/* 홈(오늘의 브리핑) 안 "이번 주 증시 일정". 요일마다 한 칸이고 칸 사이는 가는 세로선이다 */
+
+.wk {
+  margin: 0 0 clamp(28px, 4vw, 44px);
+}
+
+.wk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--fg);
+}
+
+.wk-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.wk-range {
+  font-size: 13px;
+  color: var(--faint);
+}
+
+.wk-all {
+  margin-left: auto;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.wk-days {
+  display: grid;
+  grid-template-columns: repeat(var(--wk-cols, 5), minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-day {
+  min-width: 0;
+  padding: 14px 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wk-day + .wk-day {
+  border-left: 1px solid var(--line);
+}
+
+.wk-day:first-child {
+  padding-left: 0;
+}
+
+.wk-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.wk-date b {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--fg);
+}
+
+.wk-today {
+  padding: 0 6px;
+  background: var(--fg);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.wk-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-ev {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.wk-ev[data-hot] {
+  color: var(--fg);
+  font-weight: 800;
+}
+
+.wk-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.wk-none {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fainter);
+}
+
+@media (max-width: 899px) {
+  .wk-days {
+    grid-template-columns: 1fr;
+  }
+
+  .wk-day,
+  .wk-day:first-child {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  .wk-day + .wk-day {
+    border-left: 0;
+  }
+
+  .wk-date {
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 0;
+  }
 }

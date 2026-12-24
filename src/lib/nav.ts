@@ -9,6 +9,8 @@ export const NAV = [
   { href: "/", label: "오늘의 브리핑", short: "오늘" },
   // 뉴스 브리핑과 별개의 지면이다. 종목은 여기에만 실린다 (src/lib/stocks.ts 머리말)
   { href: "/stocks", label: "종목 브리핑", short: "종목" },
+  // 증시 일정(2026-12-24). 지표 발표, 금리 결정, 실적 예상일. 종목명이 나오는 지면이라 뉴스와 별개다 (src/lib/calendar.ts)
+  { href: "/calendar", label: "증시 일정", short: "일정" },
   { href: "/archive", label: "지난 브리핑", short: "지난 호" },
 ] as const;
 

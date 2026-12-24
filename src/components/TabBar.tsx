@@ -22,6 +22,12 @@ const ICON: Record<string, React.ReactNode> = {
   "/stocks": (
     <path d="M4 19V9M10 19V5M16 19v-7M21 19H3" />
   ),
+  "/calendar": (
+    <>
+      <path d="M4 6h16v14H4zM4 11h16M9 3v4M15 3v4" />
+      <path d="M8 15h2M14 15h2" />
+    </>
+  ),
   "/archive": (
     <>
       <rect x="4" y="5" width="16" height="15" />

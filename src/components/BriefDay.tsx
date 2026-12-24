@@ -18,11 +18,14 @@ export default function BriefDay({
   items,
   basePath,
   recent,
+  lead,
 }: {
   items: BriefDayItem[];
   /** 탭 링크의 뿌리. 홈은 `/`, 날짜 페이지는 `/brief/{날짜}` */
   basePath: string;
   recent?: Array<{ tradeDate: string; headline: string }>;
+  /** 본문 맨 위 블록(BriefView의 lead). 회차마다 같이 그린다 */
+  lead?: React.ReactNode;
 }) {
   const sessions = items.map((i) => i.brief.session);
 
@@ -30,7 +33,7 @@ export default function BriefDay({
   if (items.length === 1) {
     const only = items[0];
     return (
-      <BriefView brief={only.brief} sessions={sessions} topics={only.topics} basePath={basePath} recent={recent} />
+      <BriefView brief={only.brief} sessions={sessions} topics={only.topics} basePath={basePath} recent={recent} lead={lead} />
     );
   }
 
@@ -50,6 +53,7 @@ export default function BriefDay({
             topics={it.topics}
             basePath={basePath}
             recent={recent}
+            lead={lead}
             // 두 회차가 이 문서에 다 구워져 있다. 탭이 주소만 바꾸고 CSS가 뒤집는다
             inlineSessions
             // 두 회차가 한 문서에 있다. 접두어가 없으면 `#news`가 둘이 된다

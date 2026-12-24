@@ -49,6 +49,8 @@ interface Props {
     sources?: unknown;
   }>;
   recent?: Array<{ tradeDate: string; headline: string }>;
+  /** 본문 맨 위에 끼우는 블록. 홈이 "이번 주 증시 일정"을 넣는다 */
+  lead?: React.ReactNode;
 }
 
 /*
@@ -351,6 +353,7 @@ export default function BriefView({
   idPrefix = "",
   topics = [],
   recent = [],
+  lead,
 }: Props) {
   const why = brief.session.startsWith("mid")
     ? flashLine(Array.isArray(brief.flash) ? (brief.flash as FlashTrigger[]) : null)
@@ -568,6 +571,7 @@ export default function BriefView({
         ) : null}
 
         <div className="brief-body">
+          {lead}
           {blocks.map((b, i) => (
             <Section
               key={b.id}
