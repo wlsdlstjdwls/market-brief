@@ -14,7 +14,8 @@ import { getPortfolioAssets } from "../../lib/stock-queries";
  * 색인하지 않는다(종목 브리핑과 같은 선). robots.ts에도 막아 두었다.
  * 페이지는 회차 숫자만 굽고(ISR), 입력과 계산은 전부 브라우저에서 한다.
  */
-export const revalidate = 600;
+// 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 21600;
 
 const DESCRIPTION = "ISA, 연금저축, 일반계좌에 직접 고른 종목과 ETF로 배당금, 평가액, 세금을 계산합니다.";
 

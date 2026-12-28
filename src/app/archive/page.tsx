@@ -3,7 +3,8 @@ import Shell from "../../components/Shell";
 import ArchiveList from "../../components/archive/ArchiveList";
 import { listBriefs } from "../../lib/queries";
 
-export const revalidate = 300;
+// 새 회차는 적재 워크플로가 /api/revalidate로 바로 띄운다. 주기는 그물일 뿐이라 길게 둔다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 3600;
 export const metadata: Metadata = { title: "지난 브리핑" };
 
 export default async function Archive() {

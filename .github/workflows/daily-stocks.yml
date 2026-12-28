@@ -93,6 +93,18 @@ jobs:
             echo '```'; cat /tmp/fin/check.txt /tmp/fin/patch.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # 종목 지면은 재생성 주기가 길다(6시간, Neon 컴퓨트 한도). 줄이 바뀌었으면 캐시를 바로 버린다.
+      # 실패해도 주기가 지나면 따라잡으므로 실패로 치지 않는다.
+      - name: 종목 지면 캐시 갱신
+        continue-on-error: true
+        env:
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          if [ -z "$REVALIDATE_SECRET" ]; then echo "::warning::REVALIDATE_SECRET 없음 — 캐시 갱신 생략"; exit 0; fi
+          curl -fsS -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" "https://thebriefing.kr/api/revalidate?scope=stocks"
+          echo
+          curl -s -o /dev/null -w "/stocks %{http_code}\n" "https://thebriefing.kr/stocks"
+
       - name: 실패 알림
         if: failure()
         env:

@@ -4,7 +4,8 @@ import WeekStrip from "../components/calendar/WeekStrip";
 import { getMarketCalendar } from "../lib/calendar-sources";
 import { getBriefDay, listBriefs } from "../lib/queries";
 
-export const revalidate = 300;
+// 새 회차는 적재 워크플로가 /api/revalidate로 바로 띄운다. 주기는 그물일 뿐이라 길게 둔다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 3600;
 
 /**
  * 홈은 가장 최근 날짜의 회차를 전부 굽는다(BriefDay 주석). 기본은 마감판이고 아침 탭은

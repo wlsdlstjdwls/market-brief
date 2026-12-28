@@ -7,7 +7,8 @@ import { getLatestWeek, listWeeks } from "../../lib/stock-queries";
  * 종목 브리핑 최신 회차. 원본이 주 1회(토요일 오전)라 캐시를 길게 잡아도 되지만,
  * 적재 직후 너무 늦게 뜨면 안 되므로 10분으로 둔다.
  */
-export const revalidate = 600;
+// 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 21600;
 
 const DESCRIPTION = "관심 섹터 종목의 공시 재무와 주가 추세를 매주 정리합니다. 매수, 매도 추천이 아닙니다.";
 

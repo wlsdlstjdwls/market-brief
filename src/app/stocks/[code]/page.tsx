@@ -9,7 +9,8 @@ import { getStockDetail, latestCodes } from "../../../lib/stock-queries";
  * 목록에서 누르면 `@modal/(.)[code]`가 가로채 같은 내용을 팝업으로 띄운다(2026-11-19 사용자 지시).
  * 본문은 둘이 같이 쓰는 `StockDetail`에 있다.
  */
-export const revalidate = 600;
+// 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 21600;
 
 type Params = { params: Promise<{ code: string }> };
 

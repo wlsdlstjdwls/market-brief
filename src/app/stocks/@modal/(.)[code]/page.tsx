@@ -11,7 +11,8 @@ import { getStockDetail, latestCodes } from "../../../../lib/stock-queries";
  * 팝업을 누를 때마다 DB를 쳤다 — "팝업이 너무 느리다"(2026-11-19). 구워 두면 카드가 화면에
  * 들어올 때 `Link`가 미리 받아 두므로 누르는 즉시 뜬다.
  */
-export const revalidate = 600;
+// 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 21600;
 
 export async function generateStaticParams() {
   try {

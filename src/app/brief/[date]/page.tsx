@@ -5,7 +5,8 @@ import BriefDay from "../../../components/BriefDay";
 import { getBriefDay, listBriefs } from "../../../lib/queries";
 import { SITE_DESCRIPTION } from "../../../lib/site";
 
-export const revalidate = 300;
+// 새 회차는 적재 워크플로가 /api/revalidate로 바로 띄운다. 주기는 그물일 뿐이라 길게 둔다(Neon 컴퓨트 한도, 2026-12-28)
+export const revalidate = 3600;
 
 type Params = { params: Promise<{ date: string }> };
 

@@ -5,7 +5,7 @@
 # 아래 schedule은 Vercel이 죽은 날의 백업이다.
 #
 # 이 워크플로는 fin_run, fin_stock 두 표만 쓴다. 뉴스 쪽 표, 텔레그램, RSS는 건드리지 않는다.
-# 배포는 하지 않는다. 페이지가 revalidate=600이라 적재만 하면 10분 안에 뜬다.
+# 배포는 하지 않는다. 적재 뒤 '종목 지면 캐시 갱신' step이 바로 띄운다(페이지 자체 주기는 6시간).
 
 name: weekly-stocks
 
@@ -138,6 +138,19 @@ jobs:
         env:
           REPORT_ROOT: ${{ github.workspace }}/reports/요약/뉴스
         run: npx tsx scripts/stock-news.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # 종목 지면은 재생성 주기가 길다(6시간, Neon 컴퓨트 한도). 줄이 바뀌었으면 캐시를 바로 버린다.
+      # 실패해도 주기가 지나면 따라잡으므로 실패로 치지 않는다.
+      - name: 종목 지면 캐시 갱신
+        if: steps.source.outputs.found == 'true'
+        continue-on-error: true
+        env:
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          if [ -z "$REVALIDATE_SECRET" ]; then echo "::warning::REVALIDATE_SECRET 없음 — 캐시 갱신 생략"; exit 0; fi
+          curl -fsS -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" "https://thebriefing.kr/api/revalidate?scope=stocks"
+          echo
+          curl -s -o /dev/null -w "/stocks %{http_code}\n" "https://thebriefing.kr/stocks"
 
       - name: 실패 알림
         if: failure()

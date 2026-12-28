@@ -607,6 +607,12 @@ ISR은 낡은 판을 먼저 내주고 뒤에서 다시 만든다. 날짜 페이�
 실패해도 회차는 살아야 해서 `continue-on-error`다. **손으로 `ingest.ts`를 돌렸으면 이 라우트를 손으로 부른다.**
 브라우저 탭을 오래 열어 둔 경우의 클라이언트 캐시(5분)는 여기서 못 막는다.
 
+**재생성 주기를 늘렸다(2026-12-28, Neon 컴퓨트 한도).** 이 문서 곳곳의 "revalidate 300 / 600"은 옛 값이다.
+뉴스 지면(`/`, `/archive`, `/brief/*`)은 3600, 종목 지면(`/stocks`, `/stocks/{코드}`, 팝업, `/portfolio`)은 21600이다.
+주기는 그물일 뿐이고 새 내용은 워크플로가 띄운다 — 뉴스는 `?date=`, 종목은 `POST /api/revalidate?scope=stocks`
+(`weekly-stocks`, `daily-stocks`, `daily-global`, `daily-update`의 종목 뉴스 뒤 "종목 지면 캐시 갱신" step).
+**손으로 적재, 패치했으면 이 라우트를 손으로 부른다.** 안 부르면 뉴스 1시간, 종목 6시간까지 옛 판이 나온다.
+
 ### 탭이 도는 방식
 
 **`<html data-session>` 한 값이 본문과 탭을 같이 뒤집는다.** CSS가 한다(`globals.css`).
