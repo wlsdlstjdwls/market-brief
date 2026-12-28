@@ -190,19 +190,28 @@ jobs:
         env:
           SESSION: ${{ steps.date.outputs.session }}
         run: |
-          EXISTS=$(npx tsx scripts/brief-exists.ts             --date "${{ steps.date.outputs.trade_date }}"             ${SESSION:+--session "$SESSION"} | tail -1)
+          EXISTS=$(npx tsx scripts/brief-exists.ts             --date "${{ steps.date.outputs.trade_date }}"             ${SESSION:+--session "$SESSION"} 2> /tmp/exists.err | tail -1) || true
           echo "exists=$EXISTS" >> "$GITHUB_OUTPUT"
+          # Neon 무료 한도가 차면 읽기와 쓰기가 전부 402로 막힌다(2026-12-28). 슬롯마다 적재가 실패해 알림이 쌓이므로
+          # 그때는 실패로 치지 않고 통째로 건너뛴다. 한도가 풀리면 다음 슬롯부터 저절로 돈다.
+          if grep -q "exceeded the quota" /tmp/exists.err; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Neon 한도 초과(402) — DB를 읽고 쓸 수 없어 이 슬롯을 건너뛴다."
+            echo "Neon 한도 초과(402)로 건너뛴다. 플랜을 올리거나 한도 초기화를 기다린다." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cat /tmp/exists.err >&2 || true
           if [ "$EXISTS" = "true" ]; then
             echo "::notice::${{ steps.date.outputs.trade_date }} $SESSION 은 이미 적재됨 — 건너뛴다."
             echo "이미 적재된 회차라 건너뛴다. 실패가 아니다." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: 1/3 시세 수집
-        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.date.outputs.fetch == 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.date.outputs.fetch == 'true' && steps.done.outputs.blocked != 'true'
         run: python scripts/fetch_market.py "${{ steps.date.outputs.trade_date }}"
 
       - name: 2/3 적재
-        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.done.outputs.blocked != 'true'
         env:
           SESSION: ${{ steps.date.outputs.session }}
         run: |
@@ -212,7 +221,7 @@ jobs:
           npx tsx scripts/ingest.ts             --date "${{ steps.date.outputs.trade_date }}"             ${SESSION:+--session "$SESSION"}             --skip-missing             --publish
 
       - name: 3/3 검증
-        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.done.outputs.blocked != 'true'
         run: |
           npx tsx scripts/verify.ts | tee /tmp/verify.txt
           {
@@ -231,7 +240,7 @@ jobs:
       # 텔레그램 링크가 새 판을 가리키도록 발송보다 먼저 돈다. 무효화한 뒤 한 번씩 불러 미리 구워 둔다.
       # 실패해도 1시간 뒤 ISR이 스스로 따라잡으므로 실패로 치지 않는다.
       - name: 페이지 캐시 갱신
-        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.done.outputs.blocked != 'true'
         continue-on-error: true
         env:
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
@@ -248,14 +257,14 @@ jobs:
       # 뉴스 지면 적재와 무관한 별개 경로이고, 실패해도 브리핑 발행은 살아 있어야 해서 실패로 치지 않는다.
       # 최근 30일을 매번 통째로 다시 만들므로 몇 번 돌아도 결과가 같다.
       - name: 종목 뉴스 (종목 브리핑 전용)
-        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.done.outputs.blocked != 'true'
         continue-on-error: true
         run: npx tsx scripts/stock-news.ts | tee -a "$GITHUB_STEP_SUMMARY"
 
       # 종목 지면은 재생성 주기가 길다(6시간, Neon 컴퓨트 한도). 줄이 바뀌었으면 캐시를 바로 버린다.
       # 실패해도 주기가 지나면 따라잡으므로 실패로 치지 않는다.
       - name: 종목 지면 캐시 갱신
-        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.exists != 'true' && steps.done.outputs.blocked != 'true'
         continue-on-error: true
         env:
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
@@ -272,7 +281,7 @@ jobs:
       # 실패했을 수 있어서다. 중복은 daily_brief.notified_at이 막고, 오래된 회차는
       # 48시간 제한이 막는다. secret이 없으면 스크립트가 조용히 끝낸다.
       - name: 4/4 텔레그램 발송
-        if: steps.source.outputs.found == 'true'
+        if: steps.source.outputs.found == 'true' && steps.done.outputs.blocked != 'true'
         env:
           SESSION: ${{ steps.date.outputs.session }}
           TG_CHANNEL_BOT_TOKEN: ${{ secrets.TG_CHANNEL_BOT_TOKEN }}
