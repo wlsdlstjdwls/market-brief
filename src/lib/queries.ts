@@ -89,8 +89,10 @@ export async function listBriefs(limit = 60): Promise<BriefListItem[]> {
         sessions: SESSION_ORDER.filter((s) => (sessionsOf.get(tradeDate) ?? []).includes(s)).reverse(),
       }));
   } catch (e) {
+    // 빈 값을 돌려주면 ISR이 "브리핑 없음"을 구워 멀쩡한 옛 판을 덮는다(2026-12-28 Neon 한도 초과 때 홈이 비고
+    // 날짜 페이지가 404로 바뀌었다). 던지면 재생성이 실패로 끝나고 옛 판이 그대로 나간다.
     console.error("listBriefs 실패:", e);
-    return [];
+    throw e;
   }
 }
 
@@ -178,8 +180,10 @@ export async function getBriefDay(tradeDate?: string): Promise<BriefDayItem[]> {
       return [{ brief, topics: topics ?? [] }];
     });
   } catch (e) {
+    // 빈 값을 돌려주면 ISR이 "브리핑 없음"을 구워 멀쩡한 옛 판을 덮는다(2026-12-28 Neon 한도 초과 때 홈이 비고
+    // 날짜 페이지가 404로 바뀌었다). 던지면 재생성이 실패로 끝나고 옛 판이 그대로 나간다.
     console.error("getBriefDay 실패:", e);
-    return [];
+    throw e;
   }
 }
 

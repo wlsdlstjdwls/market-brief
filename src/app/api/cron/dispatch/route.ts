@@ -17,6 +17,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, hasDb } from "../../../../db/index";
 import { dailyBrief } from "../../../../db/schema";
+import { SITE_URL } from "../../../../lib/site";
 import { holidayRangeWarning, nonTradingReason } from "../../../../lib/trading-day";
 
 /** 적재는 GitHub에서 돌고 여기서는 호출만 한다. 캐시가 붙으면 안 된다. */
@@ -59,7 +60,23 @@ function sessionOf(hour: number): Session {
  * 첫 슬롯이 받아 갔으면 나머지가 러너를 깨울 이유가 없다
  * (워크플로 안에도 같은 검사가 있지만 그건 체크아웃까지 다 한 뒤다).
  */
+/**
+ * 구워진 날짜 페이지에 그 회차가 실려 있나 (2026-12-28, Neon 컴퓨트 한도).
+ * 적재 워크플로가 끝에 그 페이지를 무효화하고 한 번 불러 구워 두므로, 발행됐으면 여기서 보인다.
+ * 슬롯이 10분마다 DB를 깨우던 것을 없앤다. 안 보이거나 못 읽으면 예전처럼 DB에 묻는다.
+ */
+async function onPage(date: string, session: Session): Promise<boolean> {
+  try {
+    const res = await fetch(`${SITE_URL}/brief/${date}`, { signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return false;
+    return (await res.text()).includes(`class="ses ses--${session}`);
+  } catch {
+    return false;
+  }
+}
+
 async function alreadyPublished(date: string, session: Session): Promise<boolean> {
+  if (await onPage(date, session)) return true;
   if (!hasDb()) return false;
   try {
     const rows = await db
