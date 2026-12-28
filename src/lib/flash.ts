@@ -217,6 +217,20 @@ export function flashSlot(now: Date, seq: number): { tradeDate: string; runId: s
   return { tradeDate, runId: `mid${seq}-${hhmm}`, hhmm };
 }
 
+/**
+ * 뒤처리(원고 대기 중인 발동)를 볼 필요가 있는 시간인가 (2026-12-28, Neon 컴퓨트 한도).
+ *
+ * 발동은 거래일에만 나고, 발동 줄은 120분 뒤 expired로 닫힌다. 크론이 20분마다라 닫는 회는 최대 140분 뒤다.
+ * 그래서 지금과 160분 전이 둘 다 휴장 회차면 살아 있는 발동이 있을 수 없다. 그때는 DB를 깨우지 않는다.
+ * 회차 날짜는 KST 08시에만 바뀌므로 양 끝만 보면 된다.
+ */
+export const FOLLOW_WINDOW_MIN = 160;
+export function fireWasPossible(now: Date, closed: (tradeDate: string) => boolean): boolean {
+  return [0, FOLLOW_WINDOW_MIN].some(
+    (min) => !closed(flashSlot(new Date(now.getTime() - min * 60_000), 1).tradeDate),
+  );
+}
+
 /** 지금 국내 정규장 안인가(KST 09:00~15:30). 거래일 판정은 따로 한다 */
 export function krSessionOpen(now: Date): boolean {
   const k = kstParts(now);

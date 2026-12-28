@@ -4,7 +4,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
-  avgRangePct, evaluate, flashLine, flashSlot, krSessionOpen, routineText, thresholdOf,
+  avgRangePct, evaluate, fireWasPossible, flashLine, flashSlot, krSessionOpen, routineText, thresholdOf,
   type FlashTrigger, type MarketSnap,
 } from "../src/lib/flash";
 import { compose, violations } from "../src/lib/notify";
@@ -227,4 +227,24 @@ test("루틴 원고 형식이 기존 적재 필터를 그대로 탄다", async (
   assert.match(p.marketSummary, /외국인이 1조원/);
   assert.match(p.macroCommentary, /비농업 고용/);
   assert.equal(p.sources.length, 1);
+});
+
+test("뒤처리 창: 휴장 회차가 160분 넘게 이어지면 DB를 깨우지 않는다", () => {
+  // 2026-12-26 토, 12-27 일, 12-25 금(성탄절 휴장), 12-24 목(거래일)
+  const closed = (d: string) => ["2026-12-25", "2026-12-26", "2026-12-27"].includes(d);
+  assert.equal(fireWasPossible(KST("2026-12-24T10:00:00"), closed), true, "평일 장중");
+  assert.equal(fireWasPossible(KST("2026-12-25T03:00:00"), closed), true, "새벽 미국장은 전날(목) 회차");
+  assert.equal(fireWasPossible(KST("2026-12-25T09:00:00"), closed), true, "08시 직전 발동의 뒤처리가 남아 있을 수 있다");
+  assert.equal(fireWasPossible(KST("2026-12-25T10:30:00"), closed), true, "160분 안쪽");
+  assert.equal(fireWasPossible(KST("2026-12-25T11:00:00"), closed), false, "휴장일 낮");
+  assert.equal(fireWasPossible(KST("2026-12-27T15:00:00"), closed), false, "일요일");
+  assert.equal(fireWasPossible(KST("2026-12-28T07:40:00"), closed), false, "월요일 새벽은 일요일 회차");
+  assert.equal(fireWasPossible(KST("2026-12-28T08:00:00"), closed), true, "월요일 08시부터");
+});
+
+test("앞선 발동 없이 조용하면 앞선 발동이 있어도 조용하다 (DB를 건너뛰는 근거)", () => {
+  const calm = snap({ price: 5500, dayHigh: 5560, dayLow: 5480 });
+  assert.equal(evaluate([calm], [], KST("2026-12-04T11:00:00")).fire, false);
+  const r = evaluate([calm], [fired({}, "2026-12-04T09:40:00")], KST("2026-12-04T11:00:00"));
+  assert.equal(r.fire, false);
 });

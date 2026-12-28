@@ -3,6 +3,7 @@
  *
  *   Vercel Cron(20분마다) → 여기
  *     ① 앞서 깨운 루틴의 원고가 올라왔나 본다. 안 올라왔으면 daily-update.yml을 mid{n}으로 다시 부른다
+ *        (최근 160분 안에 flash-request.yml 런이 있을 때만 DB를 읽는다)
  *     ② 코스피, 코스닥(국내 정규장 안), 나스닥100 선물의 시세를 받아 기준을 넘었나 본다(src/lib/flash.ts)
  *     ③ 넘었으면 flash_event에 한 줄 쓰고 claude.ai 루틴을 깨운다
  *        기본: flash-request.yml을 불러 "[중간 브리핑]" 이슈를 연다 → 루틴의 GitHub 트리거가 깨어난다
@@ -26,7 +27,7 @@ import { db, hasDb } from "../../../../db/index";
 import { dailyBrief, flashEvent } from "../../../../db/schema";
 import { nonTradingReason } from "../../../../lib/trading-day";
 import {
-  evaluate, flashSlot, krSessionOpen, kstDate, routineText,
+  evaluate, fireWasPossible, flashSlot, FOLLOW_WINDOW_MIN, krSessionOpen, kstDate, routineText,
   type FlashMarket, type FlashTrigger, type MarketSnap, type PriorFire,
 } from "../../../../lib/flash";
 import { flashSnap } from "../../../../lib/flash-quotes";
@@ -92,6 +93,35 @@ async function fireRoutine(text: string, title: string): Promise<{ url?: string;
   }
 }
 
+/**
+ * 최근에 루틴을 깨운 적이 있나. DB 대신 GitHub에 묻는다(flash-request.yml 런이 곧 발동 기록이다).
+ * 루틴 API를 직접 부르는 설정이거나 GitHub가 답을 못 하면 "있을 수 있다"로 보고 DB를 읽는다.
+ */
+async function recentFlashRequest(now: Date): Promise<boolean> {
+  const token = process.env.GH_DISPATCH_TOKEN;
+  if (!token || (process.env.FLASH_ROUTINE_ID && process.env.FLASH_ROUTINE_TOKEN)) return true;
+  const since = new Date(now.getTime() - FOLLOW_WINDOW_MIN * 60_000).toISOString().slice(0, 19) + "Z";
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${REPO}/actions/workflows/flash-request.yml/runs?per_page=1&created=${encodeURIComponent(`>=${since}`)}`,
+      {
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    if (!res.ok) return true;
+    const body = (await res.json()) as { total_count?: number };
+    return typeof body.total_count === "number" ? body.total_count > 0 : true;
+  } catch {
+    return true;
+  }
+}
+
 /** ① 원고 대기 중인 발동의 뒤처리 */
 async function followUp(now: Date): Promise<Array<Record<string, unknown>>> {
   const pending = await db
@@ -145,7 +175,11 @@ export async function GET(req: Request) {
   const now = new Date();
   const db_ = hasDb();
 
-  const followed = !dry && db_ ? await followUp(now).catch((e) => [{ error: String(e) }]) : [];
+  // DB는 필요할 때만 깨운다(2026-12-28). Neon 무료 컴퓨트는 한 번 깨면 5분을 켜 두는데
+  // 20분마다 무조건 읽던 것이 한 달 한도(100 CU-시간)의 절반 가까이를 썼다.
+  const mayBePending =
+    !dry && db_ && fireWasPossible(now, (d) => !!nonTradingReason(d)) && (await recentFlashRequest(now));
+  const followed = mayBePending ? await followUp(now).catch((e) => [{ error: String(e) }]) : [];
 
   // 이 발동이 붙을 거래일. KST 08시 전 미국장은 전날 회차다(flashSlot 주석)
   const tradeDate = flashSlot(now, 1).tradeDate;
@@ -159,6 +193,11 @@ export async function GET(req: Request) {
   const snaps = (await Promise.all(markets.map((m) => flashSnap(m, now)))).filter(
     (s): s is MarketSnap => !!s,
   );
+
+  // 앞선 발동이 없다고 치고도 조용하면 앞선 발동이 있어도 조용하다(2단계는 1단계보다 더 간 자리다).
+  // 그래서 기준을 넘은 시장이 있을 때만 DB에서 앞선 발동을 읽는다.
+  const quiet = evaluate(snaps, [], now);
+  if (!quiet.fire) return Response.json({ ok: true, tradeDate, markets, snaps, followed, result: quiet, dry });
 
   const priorsRows = db_
     ? await db
