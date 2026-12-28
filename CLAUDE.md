@@ -607,11 +607,23 @@ ISR은 낡은 판을 먼저 내주고 뒤에서 다시 만든다. 날짜 페이�
 실패해도 회차는 살아야 해서 `continue-on-error`다. **손으로 `ingest.ts`를 돌렸으면 이 라우트를 손으로 부른다.**
 브라우저 탭을 오래 열어 둔 경우의 클라이언트 캐시(5분)는 여기서 못 막는다.
 
-**재생성 주기를 늘렸다(2026-12-28, Neon 컴퓨트 한도).** 이 문서 곳곳의 "revalidate 300 / 600"은 옛 값이다.
-뉴스 지면(`/`, `/archive`, `/brief/*`)은 3600, 종목 지면(`/stocks`, `/stocks/{코드}`, 팝업, `/portfolio`)은 21600이다.
-주기는 그물일 뿐이고 새 내용은 워크플로가 띄운다 — 뉴스는 `?date=`, 종목은 `POST /api/revalidate?scope=stocks`
-(`weekly-stocks`, `daily-stocks`, `daily-global`, `daily-update`의 종목 뉴스 뒤 "종목 지면 캐시 갱신" step).
-**손으로 적재, 패치했으면 이 라우트를 손으로 부른다.** 안 부르면 뉴스 1시간, 종목 6시간까지 옛 판이 나온다.
+**주기 재생성을 껐다(2026-12-28, Neon 컴퓨트 한도).** 이 문서 곳곳의 "revalidate 300 / 600", "5분 안에 뜬다"는 옛 얘기다.
+검색 로봇과 RSS 리더가 하루 종일 재생성을 일으켜 그때마다 Neon이 5분씩 켜졌다. 지금은 **DB를 읽는 페이지가 발행 뒤에만 다시 구워진다.**
+
+| 지면 | `revalidate` | 다시 굽는 계기 |
+|---|---|---|
+| `/brief/*`, `/archive`, `/rss.xml`, `/sitemap.xml` | `false` | `POST /api/revalidate?date=…` (daily-update의 "페이지 캐시 갱신") |
+| `/stocks`, `/stocks/{코드}`, 팝업, `/stocks/w/*`, `/portfolio` | `false` | `POST /api/revalidate?scope=stocks` (weekly-stocks, daily-stocks, daily-global, daily-update의 "종목 지면 캐시 갱신") |
+| `/` | 3600 | 위 `?date=` + 1시간(이번 주 일정 블록 때문에 주기를 남겼다) |
+| `/calendar` | 1800 | 그대로 |
+
+- **손으로 적재, 패치했으면 이 라우트를 반드시 손으로 부른다.** 안 부르면 옛 판이 계속 나온다(주기가 없다).
+- 캐시 갱신 step이 실패해도 그물이 있다. 다음 슬롯의 `/api/cron/dispatch`가 구워진 날짜 페이지에 그 회차가 없는데 DB에는 있으면 스스로 버린다.
+  같은 라우트가 "이미 발행됐나"도 DB보다 구워진 페이지에서 먼저 본다(`onPage`).
+- **질의 함수는 DB 오류를 던진다**(`listBriefs`, `getBriefDay`, RSS, 사이트맵). 예전에는 빈 값을 돌려줘서 12-28 한도 초과 때
+  홈이 "브리핑 없음"으로, 날짜 페이지가 404로 구워져 멀쩡한 옛 판을 덮었다. 던지면 재생성이 실패로 끝나고 옛 판이 남는다.
+  그래서 **DB가 막힌 동안에는 빌드(배포)가 실패한다.** 정상이다.
+- `daily-update`는 Neon이 402(한도 초과)면 실패 대신 건너뛴다("이미 적재됨 확인" step의 `blocked`).
 
 ### 탭이 도는 방식
 

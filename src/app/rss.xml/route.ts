@@ -13,7 +13,9 @@ import { listBriefs } from "../../lib/queries";
 import { scan } from "../../lib/guard";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "../../lib/site";
 
-export const revalidate = 3600;
+// 주기 재생성을 끈다(2026-12-28). 검색 로봇, RSS 리더가 하루 종일 재생성을 일으켜 Neon을 깨웠다.
+// 내용이 바뀌면 워크플로가 /api/revalidate로 버린다. 손으로 적재했으면 그 라우트를 손으로 부른다
+export const revalidate = false;
 
 /** XML 특수문자. 텍스트 노드에 그대로 넣으면 피드가 깨진다. */
 function xml(s: string): string {
@@ -31,11 +33,8 @@ export async function GET() {
     summary: string;
     publishedAt: Date | null;
   }> = [];
-  try {
-    items = await listBriefs(30);
-  } catch (e) {
-    console.error("rss: 브리핑 목록을 못 읽었습니다.", e);
-  }
+  // DB를 못 읽으면 던진다. 빈 피드를 구워 멀쩡한 옛 피드를 덮지 않는다(queries.ts 주석)
+  items = await listBriefs(30);
 
   const entries = items
     // 적재·렌더에서 이미 걸렀지만 피드는 별도 경로다. 한 건이라도 걸리면 싣지 않는다.

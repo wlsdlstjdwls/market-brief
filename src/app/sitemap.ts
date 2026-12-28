@@ -3,19 +3,17 @@ import { listBriefs } from "../lib/queries";
 import { SITE_URL } from "../lib/site";
 
 /** 브리핑이 하루 두 번 늘어난다. 색인이 그만큼 자주 갱신돼야 한다. */
-export const revalidate = 3600;
+// 주기 재생성을 끈다(2026-12-28). 검색 로봇, RSS 리더가 하루 종일 재생성을 일으켜 Neon을 깨웠다.
+// 내용이 바뀌면 워크플로가 /api/revalidate로 버린다. 손으로 적재했으면 그 라우트를 손으로 부른다
+export const revalidate = false;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   /*
-   * DB가 없거나 막히면 sitemap 생성이 빌드를 깨선 안 된다.
-   * 고정 경로 둘만이라도 내보내는 편이 아무것도 안 주는 것보다 낫다.
+   * DB가 막히면 던진다(2026-12-28). 빈 목록을 구우면 멀쩡한 옛 사이트맵을 덮는다.
+   * DB 설정이 아예 없는 빌드에서는 listBriefs가 빈 배열을 준다.
    */
   let briefs: Array<{ tradeDate: string }> = [];
-  try {
-    briefs = await listBriefs(500);
-  } catch (e) {
-    console.error("sitemap: 브리핑 목록을 못 읽었습니다.", e);
-  }
+  briefs = await listBriefs(500);
 
   const latest = briefs[0]?.tradeDate;
 

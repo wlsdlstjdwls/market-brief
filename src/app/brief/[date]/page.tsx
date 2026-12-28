@@ -6,7 +6,9 @@ import { getBriefDay, listBriefs } from "../../../lib/queries";
 import { SITE_DESCRIPTION } from "../../../lib/site";
 
 // 새 회차는 적재 워크플로가 /api/revalidate로 바로 띄운다. 주기는 그물일 뿐이라 길게 둔다(Neon 컴퓨트 한도, 2026-12-28)
-export const revalidate = 3600;
+// 주기 재생성을 끈다(2026-12-28). 검색 로봇, RSS 리더가 하루 종일 재생성을 일으켜 Neon을 깨웠다.
+// 내용이 바뀌면 워크플로가 /api/revalidate로 버린다. 손으로 적재했으면 그 라우트를 손으로 부른다
+export const revalidate = false;
 
 type Params = { params: Promise<{ date: string }> };
 

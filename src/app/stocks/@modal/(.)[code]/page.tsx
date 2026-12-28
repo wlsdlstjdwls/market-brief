@@ -12,7 +12,7 @@ import { getStockDetail, latestCodes } from "../../../../lib/stock-queries";
  * 들어올 때 `Link`가 미리 받아 두므로 누르는 즉시 뜬다.
  */
 // 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
-export const revalidate = 21600;
+export const revalidate = false;
 
 export async function generateStaticParams() {
   try {

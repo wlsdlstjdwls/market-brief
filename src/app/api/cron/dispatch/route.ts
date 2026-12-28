@@ -17,6 +17,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, hasDb } from "../../../../db/index";
 import { dailyBrief } from "../../../../db/schema";
+import { revalidatePath } from "next/cache";
 import { SITE_URL } from "../../../../lib/site";
 import { holidayRangeWarning, nonTradingReason } from "../../../../lib/trading-day";
 
@@ -90,7 +91,12 @@ async function alreadyPublished(date: string, session: Session): Promise<boolean
         ),
       )
       .limit(1);
-    return rows.length > 0;
+    if (rows.length > 0) {
+      // DB에는 있는데 구워진 페이지에 없다 = 적재 뒤 캐시 갱신이 빠졌다. 주기 재생성이 꺼져 있으니 여기서 버린다
+      for (const p of [`/brief/${date}`, "/", "/archive", "/rss.xml", "/sitemap.xml"]) revalidatePath(p);
+      return true;
+    }
+    return false;
   } catch (e) {
     // DB를 못 읽었다고 트리거를 멈추면 그날 회차를 통째로 놓친다. 그냥 부른다.
     console.error("alreadyPublished 실패:", e);

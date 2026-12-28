@@ -8,7 +8,7 @@ import { getLatestWeek, listWeeks } from "../../lib/stock-queries";
  * 적재 직후 너무 늦게 뜨면 안 되므로 10분으로 둔다.
  */
 // 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
-export const revalidate = 21600;
+export const revalidate = false;
 
 const DESCRIPTION = "관심 섹터 종목의 공시 재무와 주가 추세를 매주 정리합니다. 매수, 매도 추천이 아닙니다.";
 

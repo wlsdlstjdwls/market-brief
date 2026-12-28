@@ -15,7 +15,7 @@ import { getPortfolioAssets } from "../../lib/stock-queries";
  * 페이지는 회차 숫자만 굽고(ISR), 입력과 계산은 전부 브라우저에서 한다.
  */
 // 적재, 공시 갱신 워크플로가 /api/revalidate?scope=stocks로 바로 띄운다(Neon 컴퓨트 한도, 2026-12-28)
-export const revalidate = 21600;
+export const revalidate = false;
 
 const DESCRIPTION = "ISA, 연금저축, 일반계좌에 직접 고른 종목과 ETF로 배당금, 평가액, 세금을 계산합니다.";
 
